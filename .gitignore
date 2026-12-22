@@ -1,0 +1,19 @@
+# Build output
+build/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.res
+*.idx
+images.rc
+
+# Reference material (third-party binaries and dumps, not redistributable)
+reference/
+
+# Editor / OS
+.vs/
+*.user
+Thumbs.db
+desktop.ini
