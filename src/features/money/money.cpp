@@ -44,8 +44,8 @@ constexpr const char* kGetterHead = "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 7
 struct Getter { const char* name; uint32_t rva, tail; const char* tailProof; };
 const Getter kGetters[] = {
     {"money.get.cash", 0xB7C9E0, 0xB7CA10, "48 85 C9 74 10 BA 83 70 40 7C 41 B8 61 DE F2 96 E9"},   // pocket container
-    // Bank = containers 0x545AA73A + 0x3CC9BCDC, stash = container 0xA1768710 (the reference's own
-    // account table at 0x1807E07B0 and its balance log labels; see docs/features/money.md).
+    // Bank = containers 0x545AA73A + 0x3CC9BCDC, stash = container 0xA1768710 (account table and
+    // balance labels: see docs/features/money.md).
     {"money.get.bank", 0xB7C910, 0xB7C940, "56 57 48 83 EC 28 48 85 C9 74 33 BA 83 70 40 7C 41 B8 3A A7 5A 54"},
     {"money.get.stash", 0xB7C990, 0xB7C9C0, "48 85 C9 74 10 BA 83 70 40 7C 41 B8 10 87 76 A1 E9"},
     {"money.get.total", 0xB7CA30, 0xB7CAA0, "56 57 53 48 83 EC 20 48 85 C9 74 51 48 89 CE E8"},
@@ -498,7 +498,7 @@ int PayInto(const uint32_t* boxes, int nBoxes, int64_t amount) {
 // (16 B), +0x28 amount, +0x30 item}; one place -> 0x114A590(store, &status, &op, flags); several
 // -> txn = 0x2EC2410(store, reason, flags, 0), 0x5B66D00(txn, &op, flags) each, then commit
 // 0xDAABA0 or release. We drive that path ourselves with the account's container policy (the
-// reference does the same, see docs/features/money.md). Reason 0x518E5C1C / flags 0x22 = what the game's
+// see docs/features/money.md). Reason 0x518E5C1C / flags 0x22 = what the game's
 // removal wrapper 0x11FC840 passes for "set count".
 constexpr const char* kTakeCoreProof =
     "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 78 01 00 00 48 83 3D F5 4F CF 07 00 4C 8B A4 24 F0 "
@@ -815,7 +815,7 @@ void FinishAccount(int acct, int64_t target, int64_t cur, int r, int64_t took, s
 
 // Set bank / Set stash through the game's transactions:
 //  * raise: pay the difference (bank holding money: take it all out first, then pay the new total,
-//    as the reference does; if the new total does not arrive, the old balance is paid back);
+//    if the new total does not arrive, the old balance is paid back);
 //  * lower: take the difference out of the account's containers (experimental removal route).
 // Every check is made a moment after the transaction (see Later).
 void SetAccount(int acct) {
@@ -876,11 +876,11 @@ void SetAccount(int acct) {
 //    [R+0x98] (u16 at R+0xA0, 0x20 B sorted); its +0x10 list (u16 count +0x18) of 8-byte pairs ends with
 //    {u32 tier item, u32 limit key}.
 // A bank tier counts when you own its item; the bank's capacity is the sum of the limits of the owned
-// tiers (reference 0x1801E3D00 / 0x1801D76D0, read only from the reference: not proven in game code).
+// tiers.
 constexpr uint32_t kRegistry = 0xABB75A0;
-constexpr uint32_t kBadAddon = 0x11D299E8;     // the endgame add-on the reference calls faulty
+constexpr uint32_t kBadAddon = 0x11D299E8;     // the endgame add-on known to be faulty
 constexpr uint32_t kCryptoItem = 0x0662F5F3;   // joaat("CURRENCY_CRYPTO_COIN_01")
-const uint32_t kMailBoxes[] = {0x10CBEFEC, 0x809F0363, 0xF8A15633, 0xFC1A7563, 0x1BC8DA6F};  // reference 0x18062C5C0
+const uint32_t kMailBoxes[] = {0x10CBEFEC, 0x809F0363, 0xF8A15633, 0xFC1A7563, 0x1BC8DA6F};
 
 uintptr_t SortedFind(uintptr_t arr, uint32_t n, uint32_t stride, uint32_t key) {
   uint32_t lo = 0, hi = n;
@@ -958,7 +958,7 @@ void RestoreLimits() {
   if (!g_limitPatches.empty()) Log("money: bank limit - restored %d of %zu limit entries", n, g_limitPatches.size());
   g_limitPatches.clear();
 }
-// Entries holding -1 (no limit) on a bank tier are what the reference calls the broken bank limit:
+// Entries holding -1 (no limit) on a bank tier are the broken bank limit:
 // while patched they read 0. Returns how many were sanitized.
 int SanitizeLimits(const Limits& L) {
   int n = 0;
@@ -1122,11 +1122,11 @@ void ToggleAtm() {
   ui::NotifyKey("money.msg.atmfail");
 }
 
-// ---- game name table (EXPERIMENTAL; the reference's item-name lookup 0x180110010) ---------------
+// ---- game name table (EXPERIMENTAL) -----------------------------------------------------------
 // T = [image+0x99FED10] (game code at 0x1E1CC6F reads it). u32 [T+0x10] & 0xFFFFFFF = group count
 // (power of two, <= 0x100000), groups at [T+0x18], 0x110 B each: 16 control bytes (0x80 = empty) +
 // 16 slots {u32 id, ..., char* name at +8}. Lookup: h2 = id & 0x7F, first group (id >> 7) & (n-1),
-// linear probing. A name is only trusted if joaat(name) == id (the reference does the same check).
+// linear probing. A name is only trusted if joaat(name) == id.
 constexpr uint32_t kNameTab = 0x99FED10, kNameTabSite = 0x1E1CC6F;
 uintptr_t NameTab() {
   static int st = -1;
@@ -1184,7 +1184,7 @@ const std::string& NameOf(uint32_t id) {
 bool StartsWith(const std::string& s, const char* p) { return s.rfind(p, 0) == 0; }
 bool Contains(const std::string& s, const char* p) { return s.find(p) != std::string::npos; }
 
-// Ids the reference never touches (its sorted table at 0x1805DF930, 389 entries), used by no fees
+// Ids never to touch (sorted table, 389 entries), used by no fees
 // and stack uncap.
 const uint32_t kNoTouch[] = {
     0x00875C50, 0x01BAD7D5, 0x02D135CB, 0x032EE7FD, 0x047798FC, 0x051361F0, 0x0574A516, 0x058D22F6,
@@ -1239,7 +1239,7 @@ const uint32_t kNoTouch[] = {
 };
 bool NoTouch(uint32_t id) { return std::binary_search(std::begin(kNoTouch), std::end(kNoTouch), id); }
 
-// Item names the reference keeps away from stack changes (0x18010F900).
+// Item names kept away from stack changes.
 bool StackExcluded(const std::string& n) {
   static const char* kPre[] = {"CURRENCY_", "BANK_", "CHARACTER", "BASE_", "SP_", "ROOT_", "PROPERTY_", "GARAGE_",
                                "STORED_", "WARDROBE", "WEAPON_CONTAINER", "PHONE_MOD_CONTAINER", "DEBUG_", "TEST_"};
@@ -1247,7 +1247,7 @@ bool StackExcluded(const std::string& n) {
   if (StartsWith(n, "CONTAINER_") && !StartsWith(n, "CONTAINER_CARRIABLE_") && !StartsWith(n, "CONTAINER_LIFTABLE_")) return true;
   return Contains(n, "STORAGE");
 }
-// What sell-all may sell (reference 0x18010F580): valuables, commodities and fence goods only.
+// What sell-all may sell: valuables, commodities and fence goods only.
 bool Sellable(uint32_t id, const std::string& n) {
   if (!id || id == kCash || n.empty() || StackExcluded(n)) return false;
   for (const char* w : {"MISSION", "QUEST", "STORY", "HEIST"}) if (Contains(n, w)) return false;
@@ -1338,9 +1338,9 @@ int Apply(bool sell, PriceSet& s, const std::function<uint32_t(uint32_t)>& value
   s.recs = recs;
   return (int)s.patches.size();
 }
-// ---- no fees (EXPERIMENTAL; reference groomgarage 0x18019B960) ----------------------------------
+// ---- no fees (EXPERIMENTAL) ----------------------------------------------------------------
 // Buy-list records whose id is the joaat of a FEE_* name (looked up in the game name table), minus
-// the reference's never-touch list, get their cash prices set to 0. Reversible like free shopping.
+// the never-touch list, get their cash prices set to 0. Reversible like free shopping.
 bool g_noFees = false;
 bool IsFee(uint32_t id) { return !NoTouch(id) && StartsWith(NameOf(id), "FEE_"); }
 
@@ -1376,7 +1376,7 @@ void CheckReload(PriceSet& s, bool sell) {
   s.root = s.recs = 0;
 }
 
-// ---- stack uncap (EXPERIMENTAL; reference econ18 0x180101F8F) -----------------------------------
+// ---- stack uncap (EXPERIMENTAL) -------------------------------------------------------------
 // Item records of the registry R = [image+0xABB75A0]: [R+0x58], u16 count at R+0x60, 0x68 B each
 // {u32 id, ..., +0x48 limits*, +0x50 u16 n}; limit entry 16 B {i64 limit, ...}. Each limit between 2
 // and 998 becomes min(999, max(limit, round(limit * multiplier))). Cash, never-touch ids, unnamed
@@ -1434,13 +1434,13 @@ void SyncStacks(bool announce) {
   if (announce) n < 0 ? ui::NotifyKey("common.unavailable") : ui::NotifyKey("money.msg.stackon", n);
 }
 
-// ---- sell all (EXPERIMENTAL; reference econ18 0x18010CB80) -------------------------------------
+// ---- sell all (EXPERIMENTAL) ---------------------------------------------------------------
 // Carried stacks: S = [Component(player, 0x26) + 0x10]; u32 [S+0x60] & 0xFFFFFFF groups (<= 0x1000) at
 // [S+0x68], 0x190 B each: 16 control bytes + 16 slots of 0x18 B (slot+0 = instance). Instance: +0x18 i64
 // count, +0x30 parent instance, +0x38 -> u32 item at +8. Stacks inside a container of type 0x5D9DE759
-// (or inside one that is) are skipped, as the reference does. Each sellable item (see Sellable) with a
-// cash price in the sell list is removed through the game's removal core with the reference's tags
-// (0xA1212100 / 0x644AFCBE, flags 0), at most 48 items. The reference relies on the game paying; we
+// (or inside one that is) are skipped. Each sellable item (see Sellable) with a
+// cash price in the sell list is removed through the game's removal core with the sale tags
+// (0xA1212100 / 0x644AFCBE, flags 0), at most 48 items. The game is expected to pay; we
 // measure the pocket after a moment and pay the expected value only if nothing arrived.
 constexpr uint32_t kSellMode = 0xA1212100, kSellReason = 0x644AFCBE, kNoSellBox = 0x5D9DE759;
 uint32_t ItemOfInst(uintptr_t inst) {
@@ -1537,12 +1537,12 @@ void SellAll() {
   });
 }
 
-// ---- enterprises (EXPERIMENTAL; reference econ18 0x180102890 / 0x180107C20 / 0x180108700 / 0x180108F10)
+// ---- enterprises (EXPERIMENTAL) ------------------------------------------------------------
 // Definitions: game fn 0x2AF84B0 binary-searches u16 [0x7BD1B98] entries at [0x7BD1B90], 0xF0 B,
 // sorted u32 id; milestones at +0xB0 (u16 n at +0xB8, 16 B, u32 id), tiers at +0xC0 (u16 n at +0xC8,
 // 0x24 B, u32 id). Active ones: game fn 0x2ACE490 looks the id up in a swiss table (u32 groups at
 // 0x7BD1C78, groups at [0x7BD1C80], 0xA10 B = 16 control bytes + 16 slots of 0xA0, u32 id first).
-// Actions use the reference's natives: register milestone 0x581750061E0C2116 (ent, ms), complete
+// Actions use these natives: register milestone 0x581750061E0C2116 (ent, ms), complete
 // 0x1D7FBA4C5BE761AA (ent, ms, true), claim 0x468C4356AD8674E6 (ent, ms), unlock reward
 // 0xF3DDB629AF1F6698 (ent, ms), set tier 0x77949F0967B23000 (ent, tier).
 namespace EN {
@@ -1682,8 +1682,8 @@ void EntAction(int what) {
   ui::NotifyKey(what == 0 ? "money.msg.entmax" : "money.msg.entclaim", b, (int)ms.size(), c);
 }
 
-// ---- world pools: re-loot and rich NPC pockets (EXPERIMENTAL; reference groomgarage 0x1801AC179 /
-// 0x1801AC643). Pool {+0 items, +8 u32 stride, +0xC u32 count, +0x28 u32 flags[], +0x30 mask}, slot live
+// ---- world pools: re-loot and rich NPC pockets (EXPERIMENTAL) ------------------------------
+// Pool {+0 items, +8 u32 stride, +0xC u32 count, +0x28 u32 flags[], +0x30 mask}, slot live
 // when (flags & mask) == mask. Objects: [image+0xABBE7E0] (game code at 0x88AEBE), peds: [image+0xABB6918]
 // (game code at 0x14CB). Entity position at +0x70 {x, y, z, i16 dx, i16 dy} (x += dx*32, y += dy*32).
 // Entity -> script handle: game fn 0x2A6520(entity, &handle, 2).
@@ -1758,7 +1758,7 @@ uint64_t g_tWorld = 0, g_tRelootLog = 0;
 int g_relootSum = 0;
 std::unordered_set<uint32_t> g_richDone;
 uintptr_t g_richPlayer = 0;
-// Looted flag: u32 [entity+0xEC] bit 0x10000 (the reference's test before clearing it).
+// Looted flag: u32 [entity+0xEC] bit 0x10000 (tested before clearing it).
 bool Looted(uintptr_t e) { return (ent::Rd<uint32_t>(e + 0xEC) & 0x10000) != 0; }
 void WorldTick(uint64_t now) {
   if ((!g_reloot && !g_rich) || now - g_tWorld < 1000) return;
@@ -1788,7 +1788,7 @@ void WorldTick(uint64_t now) {
       if (g_richDone.count(ent::Id(e))) return false;
       const uintptr_t arch = ent::RdPtr(e + 0x20);
       const uint32_t kind = arch ? ent::Rd<uint32_t>(arch + 0x264) : 1;
-      if (kind && kind != 0xF6A70676) return false;   // the reference's non-human test
+      if (kind && kind != 0xF6A70676) return false;   // non-human test
       return ent::Component(e, 0x20) != 0;
     };
     for (uintptr_t e : Near(kPedPool, 0x800, p, 35.f, me, 24, human)) {

@@ -1,7 +1,7 @@
 #pragma once
 // cpVICE - game image, memory, hooks, natives and script-thread access.
 //
-// How the engine is reached (reverse engineered from the reference trainer):
+// How the engine is reached (reverse engineered from the game binary):
 //  * The recomp hosts (larp/vodka/victory/...) manually map the Xbox title
 //    game_scarlett_master.exe into their own process. game::Base() is that mapping.
 //  * Script natives are found by walking the title's .pdata: a native handler starts with

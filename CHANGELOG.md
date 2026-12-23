@@ -1,0 +1,54 @@
+# Changelog
+
+## v1.1.0 (2026-12-23)
+
+### New
+- **Infinite health** (Player > Survival): you still get hit, react and bleed, but your health
+  refills at once and never runs out. Unlike God mode, story moments that must knock you down or
+  kill you still happen, so missions don't get stuck. A single hit bigger than your whole health
+  bar can still kill you.
+- **In-game clock and date on the HUD** (HUD tab): a clean readout of the in-game time (24 h or
+  12 h) and the date (weekday, day and month), each with its own switch. Clock size, date size and
+  position (anywhere on screen) are adjustable; an optional soft backing keeps it readable over any
+  part of the game picture, and the pink accent line can be turned off. It also stays on screen in
+  the map, phone and cutscenes.
+- **Launcher: close after loading**: a new switch closes the launcher window once the trainer is
+  loaded and ready (works together with *Load automatically when the game starts*).
+- **Launcher: update now and restart** (experimental): when cpVICE.exe opens, it asks GitHub for
+  the latest release. If a newer version exists, you can pick *Update now and restart*: the launcher
+  downloads it, checks the file against GitHub's checksum, unloads the trainer if needed, replaces
+  cpVICE.exe and cpVICE.dll, restarts and loads the trainer again. *What's new* opens the release
+  page. If anything goes wrong, your files stay as they were and the download page opens instead.
+  No data is sent besides the request itself; without internet nothing happens. This is its first
+  version and it can only be used for the next update, so it may still have bugs; downloading the
+  release by hand always works. (v1.0.0 has no update check, so v1.0.0 users will not be told about
+  this update.)
+- **Complete today's workouts** (Player > Character > Stats & daily activities, experimental):
+  marks today's Strength and Cardio sessions as done in the fitness app for the character you play
+  and moves the level circle. Once per in-game day. Known limits: the level-up at the end of the
+  circle and the game's "+X%" message do not happen (when the circle is full, use the level rows),
+  and it may not work at all on some saves. Saved with your game: back up your save first.
+- **Debug lab** (only with Settings > Debug mode): one switch, *Discover while I play*. Turn it on,
+  play normally, turn it off: the trainer notes what changed at each moment something happened
+  (button prompts, damage, vehicles, wanted level, workouts) and writes a report to
+  `%LOCALAPPDATA%\cpVICE\capture.txt`. A value scanner, pointer finder and *Who writes it?* (notes
+  the game code that changes a value) sit under *Advanced tools*. A tool for finding new features;
+  leave it off for normal play.
+
+### Fixed
+- **Gym and activity bars kept draining** with Unlimited stamina on: the bars of hold and
+  button-mash activities (gym lifts and other workouts) now stop draining while Unlimited stamina
+  is on, and stamina is refilled every frame instead of four times a second.
+- The underwater air is refilled more often (every 100 ms instead of 500 ms), so the bar no longer
+  dips.
+
+### Changed
+- **Max all** (Stats) now only sets the levels.
+- The Stats page no longer has the diagnostic rows (Watch training data, Write training data to log).
+- Infinite breath is about the underwater air only; gym bars are handled by Unlimited stamina.
+- New launcher and app icon.
+- The DLL is about 1.7 MB smaller (menu pictures are stored more compactly).
+
+## v1.0.0
+- First public release: trainer DLL (`cpVICE.dll`) and launcher (`cpVICE.exe`) for GTA VI 1.0.2.1
+  under PC recomp hosts, with menus in English, Portuguese (Brazil) and Spanish.

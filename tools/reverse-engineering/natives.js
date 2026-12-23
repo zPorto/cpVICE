@@ -1,4 +1,4 @@
-// Offline replica of the reference native-handler classifier, run on the game image.
+// Native-handler classifier, run offline on the game image: finds each native's handler.
 // Output: natives.tsv  hashHex \t rva \t errStubRva
 const fs = require('fs');
 const { loadPE } = require('./pe.js');

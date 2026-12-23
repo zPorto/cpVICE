@@ -1,5 +1,5 @@
 // cpVICE - Vehicle, World and HUD tabs.
-// Only natives whose layouts were read from the game's handlers and the reference's call sites
+// Only natives whose layouts were read from the game's handlers and known call sites
 // are used (docs/reverse-engineering/NATIVES.md). Menu callbacks run on the render thread: anything touching
 // the game goes through script::Run.
 #include "features.hpp"
@@ -16,11 +16,11 @@ constexpr uint64_t SET_ENTITY_PROOFS = 0x9076F4470511F663;       // (Handle, u8 
 constexpr uint64_t KNOCK_OFF_VEHICLE = 0xE4B883B7859ACA96;       // (Handle ped, int) 1 = never
 constexpr uint64_t SET_PED_CONFIG_FLAG = 0x40BE3B9CE6EC01B3;     // (Handle ped, int flag, bool)
 constexpr uint64_t SET_TIME_SCALE = 0xAF7AB7A9697D509F;          // (float)
-// Per-frame population multipliers (the reference sets all of them to the same value).
+// Per-frame population multipliers (all set to the same value).
 constexpr uint64_t kDensity[] = {0x03D84ECC9F9C8B14, 0xC729E2B501205689, 0x6F1E15F3E06E2BBB, 0x5500241FDEFFE663,
                                  0x20E10293D13ADD21, 0x1DF591DA54F2AAC0, 0x5E3FC76785AA9EBC};
 }  // namespace N
-constexpr int kFlagSeatbelt = 0x453;     // ped config flag the reference sets while belted
+constexpr int kFlagSeatbelt = 0x453;     // ped config flag set while belted
 constexpr int kAllProofs = 0x1 | 0x2 | 0x4 | 0x10;
 
 struct Weather { const char* id; const char* name; };
@@ -103,7 +103,28 @@ CPV_STRINGS(kStrings) = {
     {"hud.speedo.d", "Shows your speed at the bottom right of the screen.", "Mostra sua velocidade no canto inferior direito.", "Muestra tu velocidad abajo a la derecha."},
     {"hud.coords", "Coordinates", "Coordenadas", "Coordenadas"},
     {"hud.coords.d", "Shows your world position at the top of the screen.", "Mostra sua posição no mundo no topo da tela.", "Muestra tu posición en el mundo arriba de la pantalla."},
+    {"hud.clock", "In-game clock", "Relógio do jogo", "Reloj del juego"},
+    {"hud.clock.d", "Shows the in-game time on screen. Size and place: Clock & date size / position below.", "Mostra a hora do jogo na tela. Tamanho e lugar: Tamanho / posição do relógio e data, abaixo.", "Muestra la hora del juego en pantalla. Tamaño y lugar: Tamaño / posición del reloj y la fecha, abajo."},
+    {"hud.date", "In-game date", "Data do jogo", "Fecha del juego"},
+    {"hud.date.d", "Shows the in-game date (weekday, day and month) under the clock.", "Mostra a data do jogo (dia da semana, dia e mês) embaixo do relógio.", "Muestra la fecha del juego (día de la semana, día y mes) debajo del reloj."},
+    {"hud.sec.clock", "Clock & date", "Relógio e data", "Reloj y fecha"},
+    {"hud.clkscale", "Clock size", "Tamanho do relógio", "Tamaño del reloj"},
+    {"hud.clkscale.d", "How big the time is drawn (1.0x = small, 2.0x = twice that).", "Tamanho da hora na tela (1.0x = pequeno, 2.0x = o dobro).", "Tamaño de la hora en pantalla (1.0x = pequeño, 2.0x = el doble)."},
+    {"hud.datescale", "Date size", "Tamanho da data", "Tamaño de la fecha"},
+    {"hud.datescale.d", "How big the date is drawn, separately from the clock.", "Tamanho da data na tela, separado do relógio.", "Tamaño de la fecha en pantalla, aparte del reloj."},
+    {"hud.clkbar", "Accent line", "Linha de destaque", "Línea de acento"},
+    {"hud.clkbar.d", "The thin pink line beside the clock and date.", "A linha rosa fina ao lado do relógio e da data.", "La línea rosa fina junto al reloj y la fecha."},
+    {"hud.clkx", "Position: across", "Posição: horizontal", "Posición: horizontal"},
+    {"hud.clkx.d", "0% = left edge, 50% = centre, 100% = right edge. The text lines up with the side it is closest to.", "0% = borda esquerda, 50% = centro, 100% = borda direita. O texto se alinha com o lado mais próximo.", "0% = borde izquierdo, 50% = centro, 100% = borde derecho. El texto se alinea con el lado más cercano."},
+    {"hud.clky", "Position: down", "Posição: vertical", "Posición: vertical"},
+    {"hud.clky.d", "0% = top edge, 100% = bottom edge.", "0% = borda de cima, 100% = borda de baixo.", "0% = borde superior, 100% = borde inferior."},
+    {"hud.clkbg", "Backing", "Fundo", "Fondo"},
+    {"hud.clkbg.d", "A soft dark plate behind the clock and date so they stay readable over any part of the game picture (bright sky, the game's own money and HUD numbers).", "Uma placa escura suave atrás do relógio e da data, para continuarem legíveis sobre qualquer parte da imagem do jogo (céu claro, os números de dinheiro e do HUD do jogo).", "Una placa oscura suave detrás del reloj y la fecha para que se lean sobre cualquier parte de la imagen del juego (cielo claro, los números de dinero y del HUD del juego)."},
     {"hud.sec.units", "Units", "Unidades", "Unidades"},
+    {"hud.clockfmt", "Clock format", "Formato do relógio", "Formato del reloj"},
+    {"hud.clockfmt.d", "24-hour (18:30) or 12-hour (6:30 PM) clock.", "Relógio de 24 horas (18:30) ou de 12 horas (6:30 PM).", "Reloj de 24 horas (18:30) o de 12 horas (6:30 PM)."},
+    {"hud.clockfmt.o.24", "24 h", "24 h", "24 h"},
+    {"hud.clockfmt.o.12", "12 h (AM/PM)", "12 h (AM/PM)", "12 h (AM/PM)"},
     {"hud.mph", "Use mph", "Usar mph", "Usar mph"},
     {"hud.mph.d", "Speeds in miles per hour instead of km/h.", "Velocidades em milhas por hora em vez de km/h.", "Velocidades en millas por hora en vez de km/h."},
     {"hud.speed", "Current speed", "Velocidade atual", "Velocidad actual"},
@@ -116,7 +137,11 @@ bool g_vehGod = false, g_belt = false;
 int g_hour = 12, g_weather = 1;
 bool g_lockTime = false, g_lockWeather = false, g_slowmo = false, g_density = false;
 float g_scale = 0.35f, g_densityPct = 30.f;
-bool g_speedo = false, g_coords = false, g_mph = false;
+bool g_speedo = false, g_coords = false, g_mph = false, g_clock = false, g_date = false;
+int g_clockFmt = 0;   // 0 = 24 h, 1 = 12 h
+float g_clockScale = 1.6f, g_dateScale = 1.6f;
+int g_clockX = 50, g_clockY = 1;   // % of the screen (default: top centre, against the top edge)
+bool g_clockBg = true, g_clockBar = true;
 
 struct Applied {
   Handle veh, beltPed;
@@ -136,7 +161,7 @@ void VehProtect(Handle v, bool on) {
 }
 void Belt(Handle ped, bool on) {
   native::Call(N::KNOCK_OFF_VEHICLE, ped, on ? 1 : 0);
-  native::Call(N::SET_PED_CONFIG_FLAG, ped, kFlagSeatbelt, on);   // reference: true while belted
+  native::Call(N::SET_PED_CONFIG_FLAG, ped, kFlagSeatbelt, on);   // true while belted
 }
 void ApplyWeather() {
   world::SetWeather(world::Joaat(kWeather[std::clamp(g_weather, 0, (int)std::size(kWeather) - 1)].name));
@@ -213,6 +238,61 @@ void Badge(ImDrawList* dl, ImVec2 p, const std::string& t, float size) {
   dl->AddText(f, size, p, IM_COL32_WHITE, t.c_str());
 }
 ImVec2 Measure(const std::string& t, float size) { return ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, t.c_str()); }
+
+// Top-right time / date block: right-aligned text with a soft shadow and a thin accent bar, no box.
+std::string DateText(const world::Clock& c) {
+  static const char* kWd[3][7] = {{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"},
+                                  {"dom", "seg", "ter", "qua", "qui", "sex", "sáb"},
+                                  {"dom", "lun", "mar", "mié", "jue", "vie", "sáb"}};
+  static const char* kMon[3][12] = {{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"},
+                                    {"jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"},
+                                    {"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"}};
+  const int l = std::clamp((int)i18n::Current(), 0, 2);
+  char b[64];
+  if (l == 0) snprintf(b, sizeof b, "%s, %s %d", kWd[0][c.weekday], kMon[0][c.month - 1], c.day);
+  else snprintf(b, sizeof b, "%s, %d %s", kWd[l][c.weekday], c.day, kMon[l][c.month - 1]);
+  return b;
+}
+// Placed at (X%, Y%) of the screen; lined up left / centre / right by the side it is nearest to, and
+// kept fully on screen. Drawn whenever the clock is readable (also in menus, the map and cutscenes).
+void DrawClock(ImDrawList* dl, float w, float h) {
+  world::Clock c;
+  if (!world::ClockRead(c)) return;
+  char t[16] = "";
+  if (g_clockFmt == 1) snprintf(t, sizeof t, "%d:%02d %s", (c.hour + 11) % 12 + 1, c.minute, c.hour < 12 ? "AM" : "PM");
+  else snprintf(t, sizeof t, "%02d:%02d", c.hour, c.minute);
+  const std::string d = g_date ? DateText(c) : std::string();
+  ImFont* f = ImGui::GetFont();
+  const float res = std::max(0.75f, h / 1080.f);
+  const float kc = std::clamp(g_clockScale, 0.5f, 4.f) * res, kd = std::clamp(g_dateScale, 0.5f, 4.f) * res;
+  const float k = g_clock ? kc : kd;   // spacing follows the main line
+  const float big = 30.f * kc, small = 16.f * kd, gap = 2.f * k, pad = 10.f * k;
+  const ImVec2 ts = g_clock ? f->CalcTextSizeA(big, FLT_MAX, 0, t) : ImVec2(0, 0);
+  const ImVec2 ds = g_date ? f->CalcTextSizeA(small, FLT_MAX, 0, d.c_str()) : ImVec2(0, 0);
+  const float bw = std::max(ts.x, ds.x), bh = ts.y + ds.y + (g_clock && g_date ? gap : 0);
+  const int align = g_clockX <= 33 ? 0 : g_clockX >= 67 ? 2 : 1;   // left, centre, right
+  const float ax = w * std::clamp(g_clockX, 0, 100) / 100.f, ay = h * std::clamp(g_clockY, 0, 100) / 100.f;
+  float x0 = align == 0 ? ax : align == 1 ? ax - bw * 0.5f : ax - bw;
+  float y0 = ay - bh * std::clamp(g_clockY, 0, 100) / 100.f;   // 0% hangs below the point, 100% sits above it
+  x0 = std::clamp(x0, pad + 4.f, std::max(pad + 4.f, w - bw - pad - 4.f));
+  y0 = std::clamp(y0, pad * 0.7f + 2.f, std::max(pad * 0.7f + 2.f, h - bh - pad * 0.7f - 2.f));
+  if (g_clockBg) {
+    dl->AddRectFilled(ImVec2(x0 - pad, y0 - pad * 0.7f), ImVec2(x0 + bw + pad, y0 + bh + pad * 0.7f), IM_COL32(8, 8, 12, 150), 8.f * k);
+  }
+  if (g_clockBar) {
+    const float barX = align == 2 ? x0 + bw + pad * 0.55f : x0 - pad * 0.55f;
+    dl->AddRectFilled(ImVec2(barX - 1.f * k, y0 + 2.f * k), ImVec2(barX + 1.f * k, y0 + bh - 2.f * k), IM_COL32(255, 61, 129, 230), 1.f);
+  }
+  auto line = [&](const char* s, const ImVec2& sz, float size, float y, ImU32 col) {
+    const float x = align == 0 ? x0 : align == 1 ? x0 + (bw - sz.x) * 0.5f : x0 + bw - sz.x;
+    const float sh = std::max(1.f, size / 30.f);
+    dl->AddText(f, size, ImVec2(x + sh, y + sh), IM_COL32(0, 0, 0, 170), s);
+    dl->AddText(f, size, ImVec2(x, y), col, s);
+  };
+  float y = y0;
+  if (g_clock) { line(t, ts, big, y, IM_COL32(255, 255, 255, 245)); y += ts.y + gap; }
+  if (g_date) line(d.c_str(), ds, small, y, IM_COL32(235, 235, 240, g_clock ? 215 : 240));
+}
 }  // namespace
 
 CPV_GROUP(Core, 10) {
@@ -268,15 +348,26 @@ CPV_GROUP(Core, 10) {
   hud.Separator("hud.sec.gauges");
   hud.Toggle("hud.speedo", &g_speedo);
   hud.Toggle("hud.coords", &g_coords);
+  hud.Toggle("hud.clock", &g_clock);
+  hud.Toggle("hud.date", &g_date);
   hud.Info("hud.speed", [] { auto s = world::Snap(); return s.valid ? SpeedText(s.speed) : std::string("-"); });
   hud.Separator("hud.sec.units");
   hud.Toggle("hud.mph", &g_mph).NoBind();
+  hud.Separator("hud.sec.clock");
+  hud.Float("hud.clkscale", &g_clockScale, 0.5f, 4.f, 0.1f, "%.1fx").NoBind();
+  hud.Float("hud.datescale", &g_dateScale, 0.5f, 4.f, 0.1f, "%.1fx").NoBind();
+  hud.Int("hud.clkx", &g_clockX, 0, 100, 1, "%d%%").NoBind();
+  hud.Int("hud.clky", &g_clockY, 0, 100, 1, "%d%%").NoBind();
+  hud.Toggle("hud.clkbg", &g_clockBg).NoBind();
+  hud.Toggle("hud.clkbar", &g_clockBar).NoBind();
+  hud.Choice("hud.clockfmt", &g_clockFmt, {"hud.clockfmt.o.24", "hud.clockfmt.o.12"}).NoBind();
 
   ui::OnDraw("hud", [](ImDrawList* dl) {
-    if (!g_speedo && !g_coords) return;
+    if (!g_speedo && !g_coords && !g_clock && !g_date) return;
+    const float w = render::Width(), h = render::Height();
+    if (g_clock || g_date) DrawClock(dl, w, h);
     auto s = world::Snap();
     if (!s.valid) return;
-    const float w = render::Width(), h = render::Height();
     if (g_speedo) {
       std::string t = SpeedText(s.speed);
       ImVec2 ts = Measure(t, 34.f);

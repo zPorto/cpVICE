@@ -9,7 +9,7 @@ uintptr_t g_base = 0;
 size_t g_size = 0;
 uintptr_t g_textLo = 0, g_textHi = 0;
 
-bool RawRead(uintptr_t a, void* dst, size_t n) {
+bool GuardedRead(uintptr_t a, void* dst, size_t n) {
   __try {
     memcpy(dst, reinterpret_cast<const void*>(a), n);
     return true;
@@ -17,13 +17,25 @@ bool RawRead(uintptr_t a, void* dst, size_t n) {
     return false;
   }
 }
-bool RawWrite(uintptr_t a, const void* src, size_t n) {
+bool GuardedWrite(uintptr_t a, const void* src, size_t n) {
   __try {
     memcpy(reinterpret_cast<void*>(a), src, n);
     return true;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     return false;
   }
+}
+bool RawRead(uintptr_t a, void* dst, size_t n) {
+  ++g_probeDepth;
+  const bool ok = GuardedRead(a, dst, n);
+  --g_probeDepth;
+  return ok;
+}
+bool RawWrite(uintptr_t a, const void* src, size_t n) {
+  ++g_probeDepth;
+  const bool ok = GuardedWrite(a, src, n);
+  --g_probeDepth;
+  return ok;
 }
 
 uintptr_t ScanRaw(const uint8_t* lo, size_t len, const int* pat, size_t n, const uint8_t* anchor, size_t aLen, size_t aOff) {

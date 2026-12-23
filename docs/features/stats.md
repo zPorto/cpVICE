@@ -1,115 +1,164 @@
 # Stats & daily activities (Player > Character > Stats & daily activities) — EXPERIMENTAL
 
 Source: `src/features/player/stats.cpp`, group `PlayerStats` (order 8), page `pl.x.stats`.
-Built from the reference's "skills" module plus a static reading of the game (1.0.2.1).
+Built from a static reading of the game (1.0.2.1) and from in-game logs of real workouts.
 **Level and workout writes land in the save file the next time the game saves.**
 
 ## Rows
 
 | id | what it does | status |
 |---|---|---|
-| `stats.muscle` / `stats.cardio` / `stats.focus` | Int rows `LVL 1..4`: show the game's level for the character you play, Left/Right or typing sets it. | experimental, worked in test 1 (search was slow) |
-| `stats.max` | All three at LVL 4 for Jason and Lucia + their workout timers reset. | experimental |
-| `stats.daily` | Resets today's workout timers (reference "reset decay") and adds a fresh deadline when none exists. **Does not yet fill the fitness app's training windows** (test 1). | experimental, incomplete |
-| `stats.watch` | Diagnostic toggle (reads only): logs every change in the training data and the fitness-app data-store values, once a second. | diagnostic |
-| `stats.dump` | Diagnostic action (reads only): one full dump to the log. | diagnostic |
-| `stats.status` | `Jason · ready / searching... / not found / not looked up yet`. | - |
+| `stats.muscle` / `stats.cardio` / `stats.focus` | Int rows `LVL 1..4`: show the game's level for the character you play, Left/Right or typing sets it. | experimental, worked in test 1 |
+| `stats.max` | All three at LVL 4 for Jason and Lucia (levels only since v1.1.0). | experimental |
+| `stats.status` | First row: `Jason · ready / searching... / not found / not looked up yet`. | - |
+| `stats.daily` | Marks today's Strength and Cardio sessions done (fitness app) and adds them to `S` sessions. Once per in-game day. The circle moves (test 5) but the level-up at its end never happens (script-owned, see test 4). | experimental, released in v1.1.0 with that limit |
+| `stats.fpts` | **Debug mode only since v1.1.0 (work in progress).** Focus points of the character you play (`S+0x38`): live value (greyed out until read), Left/Right ±10, typing sets 0..100000. Checked 6 s after a write, with a hardware write watch meanwhile. | write reverts (a game script rewrites it, test 4) |
+| `stats.fadd` | **Debug mode only.** Adds 10 Focus points. Same check; "Focus +10%" toast when it sticks. | write reverts in game |
 
-## In-game test 1 (user log)
-- Search: 104 s over 16.8 GB, found Jason at `0x174BE8E50`, Lucia at `0x174BE8DB0` (0xA0 apart),
-  levels 2/0/0 matched the game getter.
-- `stats.daily`: "0 deadlines moved" for all three skills (the list held no type 3/4 entries), and
-  the fitness app did not change. Conclusion: the reference's decay reset is not what fills the
-  training windows.
+The diagnostic watch / dump rows were removed in v1.1.0 (the daily credit was confirmed in game);
+the Debug lab (`docs/features/debug_lab.md`, source "Training data") replaces them.
+
+## v1.1.0 test 5 (last before the v1.1.0 release)
+- Credit: the fitness app circle advanced with each credit, but when it reached the end no level-up
+  happened; no in-game "+X%" banner for any credit. Muscle sessions went 2 -> 3, then read 2 again
+  before the next credit (a script resets/owns it).
+- Focus 40 -> 50 reverted again by `game+0x3DE5520` (5 x); `LogScriptContext` dumped the bytecode
+  around rsi `0x1D66A243F9`, thread context `0x137552E90` and header `[ctx+0x48] = 0x13528EEE8`
+  (`[header+8]` was 0, so the program pointer is elsewhere in the header; header +0x28 holds
+  0x13528EF10, +0x30 0x2A00/0x830, +0x38 0x4A9B27B8 = probably the script name hash). Kept in the
+  user's log of 2026-12-23 01:33; operand decoding still to do.
+- The Discover session of this test saw no training-data change (no follow-up data).
+
+## v1.1.0 test 4 findings: the training data is a script's output
+- Credit with the circle logic: Cardio went 4 -> 5 sessions, `S+0x28` written 0 -> 1 and the level
+  event raised, but the game's level getter still read the old level ("THE GAME DID NOT FOLLOW"),
+  the fitness app circle did not move and no banner appeared. Circle logic removed again.
+- Focus write 40 -> 50: the hardware write watch caught `game+0x3DE5520` writing 40 back 4 times in
+  6 s. Code before it: `mov ecx,[rax-8]; mov rdx,[rax-0x10]; add rax,-0x10; mov [rdx+r8],ecx` =
+  the **script interpreter** (`0x143DE2550`, dispatch `jmp [0x146553900 + ((op*0x3315)&0xFFFF)*8]`,
+  VM stack top at `[rbp+0x90]`, bytecode pointer rsi) executing a "store int at [ptr + u8]" with
+  ptr = `S+8`, offset 0x30. So a game script holds the real Focus points (and very likely the
+  workout progress and the level circle) in its own variables and writes them into `S`.
+- Next: the Focus check now logs the script context when that store writes (`stats: script ...`
+  lines: bytecode around rsi, thread context, program header and object) so the instruction that
+  loaded the value - and thus the script variable - can be decoded; a Discover session during a
+  Focus activity and a workout should also narrow the script variables (fixed follow-up).
+
+## v1.1.0 test 3 findings (Debug lab capture of a real Strength + Cardio + Focus session)
+- Strength: each set added 23 to `S+0x20` (23 -> 46 -> 69; the user marked the game's "+X%"
+  notification right after each). The 4th set ended the session: `S+0x1C` 2 -> 3 (LVL 3 -> 4),
+  `S+0x20` 69 -> 0, `S+0x24` 4 -> 0, `S+0x0C` 8 -> 12, max health 170 -> 190 at the same moment.
+  The 4 sessions came from 2 real + 2 trainer credits (test 2): **credited sessions stay**, and the
+  game checks for the level-up only when a real workout ends. That is the "stuck at the end" circle.
+- Cardio: steps added 8 to `S+0x2C` (0 -> 8 -> 16 -> 24), "+2%" on screen.
+- Focus: `S+0x38` rose 22 -> 24 -> ... -> 32 (+2 per action, "+2%"), then 32 -> 40. Focus level stayed 0.
+- Reading: the circle is sessions / sessions needed (5 for Muscle LVL 3 -> 4), one session = 100 / 5
+  = 20 %; the "+5%" of one set is 23 / 5 ≈ 4.6. Focus points read as percent of the Focus circle.
+- The follow-up did not narrow the copies (lab bug, fixed) and never reached Focus (slots taken by
+  the energy float and the minute counter, now skipped).
+
+## v1.1.0 test 2 findings
+- Sessions credited (`S+0x24`/`+0x30` 2 -> 3 -> 4) and the app showed the sessions done, but the
+  level circle stayed "at the end" and no level-up / "+X%" notification came: the level progress
+  and its notification are done by the game's scripts when a real workout ends, not by the block.
+- Focus points: `19 -> 29` written twice, read back as 19 each time: `S+0x38` is a mirror the game
+  refreshes from its own copy. (The first write `19 -> 10` came from the row showing 0 before the
+  value was read: fixed, the row is greyed out until then.)
+- Static search: the 16 h constant (0xE100) is not used by native code to add deadlines, and the
+  fitness screen keys are UI subscribers (`0x1410D5E10`, `0x145730D20`, `0x145730EF0`; level-change
+  listener `0x1433162E0` on event 0x94 picks sub-key `0x6A2101EE`/`0xBC5BFE69`, probably level up/down).
+- (Superseded by test 3 for the circle; the Focus revert is still open.)
+
+## What a real workout changes (user log, v1.0.0 watch)
+Skills block `S` of the character, deadline list entries `{u32 time, u32 type}`, time = `GameNow()`
+(in-game seconds):
+- **Strength** first rep: a type-2 entry at now+12 h. Completion: `S+0x20` (progress) 60 -> 0,
+  `S+0x24` (sessions) 0 -> 1, the pending type-1 entry removed, a type-3 entry added (~now+16 h).
+- **Cardio** start: a type-0 entry at now+72 h. Completion: `S+0x2C` 20 -> 0, `S+0x30` 0 -> 1,
+  the type-0 entry replaced by type 4 at now+16 h.
+- **Focus**: `S+0x38` rose 9 -> 19 in steps of 2 during one session; no completion entry was seen.
+- Eating: type 9 at now, type 10 at now+1 h; `S+0x18` is a float that workouts lower and meals raise
+  (not touched by the trainer).
 
 ## Mechanism
 
 ### Proven against game bytes
 - **Level getter** RVA `0x2ACABB0` `int(u32 charHash, u32 skillHash)` — the UI data-store query
   `{0x29BF0DEE, skill, char}`; the `mov rcx,[rip]` at +0x20 must point at `image+0xA922F98`.
-- **Level event** native `0xEBAF6C9480F85AE3 (charHash, skillHash, level0)`; handler E8 at +0x2A ->
-  E9 thunk -> raiser `0x143336210`. Only scripts call it (no C++ caller in the game), so workouts
-  are scripted: the game's own "credit a workout" logic lives in script bytecode, not in a native we
-  can call. No native in the game writes the UI data store directly (checked all 6,818 handlers two
-  calls deep).
+- **Level event** native `0xEBAF6C9480F85AE3 (charHash, skillHash, level0)`. Only scripts call it,
+  so workouts are credited by script bytecode, not by a native we can call. No native writes the
+  UI data store directly (all 6,818 handlers checked two calls deep).
 - **Clock** `image+0xAB5CDC0` (`+4 day, +8 month, +0xC year, +0x10 h, +0x14 m, +0x18 s`), proven by
-  the game's read at RVA `0x5DCD46`. In test 1 it read as ~day 3 of 1970 (unix 291521), i.e. it
-  counts in-game days from the start, which is what the deadlines use too.
-- **UI data store** `[image+0xA922F98]` (used read-only for diagnostics): generic int read RVA
-  `0xC3E770 (Key*)` (proof incl. the root reference at +0x19), key translate RVA `0x19BBB0`
-  (resolves the "current character" placeholder `0xD609028B` from store+0x64), provider lookup
-  RVA `0x5059FD0` (E9 -> body proof). Providers answer `getInt` through vtable +0x68.
-- **Fitness/character screen keys** (from the game's screen builders `0x145730600..0x145730FC0`
-  and `0x1410D5F40`): `{0x53CCC733, Muscle|Cardio}`, `{0x69EEA188,0}`,
-  `{0x2984A514, Muscle|0x351391B1|0x9C5EE034}`, `{0x53F5B035|0xDEF0D42F, 0|0xD94AFE36|0x650F93D8|Focus}`,
-  `{0x4E653980}`, `{0x2DBA991C}`, `{0xD70BB3FC}`, `{0x523F038C,0x785B43AA}`, `{0x86C74BD6}`,
-  `{0xFB3E1DAE, 0x6F0783F5|0xA49E591C|0x34D90761}`, `{0x5E3A0C18}`, `{0xAB0E57F4}`, `{0x257DB572}`.
-  Which of these is the "training window" is not known yet: the dump/watch logs them all with their
-  provider vtable RVA, which tells us where each value is stored (next step).
+  the game's read at RVA `0x5DCD46`. Counts in-game time from the start; the deadlines use it too.
+- **UI data store** `[image+0xA922F98]`: int read RVA `0xC3E770`, key translate RVA `0x19BBB0`,
+  provider lookup RVA `0x5059FD0` (providers answer `getInt` via vtable +0x68). Not used since v1.1.0.
 
-### From the reference (layout, not byte-provable)
+### Layout (inferred, guarded at run time)
 Needs object `N` (0xA0 bytes, Jason/Lucia adjacent): `+0x0C` char id, `+0x14` char hash, `+0x50`
--> skills block `S`: levels Muscle `+0x1C`, Cardio `+0x28`, Focus `+0x34`; counters Muscle
-`+0x20,+0x24`, Cardio `+0x2C,+0x30`, Focus `+0x38`; deadline list `X=[S+0x70]`, `Z=[X+8]`, count
-`[X+0x10]`, entries `{u32 time, u32 type}` at `Z+0x28` (types 3 Muscle, 4 Cardio, 6 Muscle
-follow-up).
+-> skills block `S`: levels Muscle `+0x1C`, Cardio `+0x28`, Focus `+0x34`; Muscle progress/sessions
+`+0x20/+0x24`, Cardio `+0x2C/+0x30`, Focus points `+0x38`. Deadline list `X=[S+0x70]`, `Z=[X+8]`,
+count `[X+0x10]`, capacity `[Z+8]`, entry size `[Z+0x10]` (must be 8), entries at `Z+0x28`.
 
-### Finding N (fixed after test 1)
+### Finding N
 1. Remembered address (`%LOCALAPPDATA%\cpVICE\stats_needs.txt`), re-verified (ids, pointers, and
-   all three levels equal to the game getter).
+   all three levels equal to the game getter). Tried once per character as soon as you play, so
+   the Focus points row shows the real value without a search.
 2. Next to the other character (±0xA0 steps).
-3. Memory search, now in place (no copying), read/write private regions only, **nearest to the last
-   known address first** (default hint `0x174BE8E50` from test 1), stopping as soon as both are
-   verified. After a hit, the game image is scanned for pointers near N and logged as candidates for
-   a fixed pointer path.
+3. Memory search in place, private read/write regions only, nearest to the last known address first.
 
-### Set level / daily
-Set level: write `S+off`, raise the level event, read back. Daily: zero the counters, move the last
-type-3/4 deadline to now + 16 h (zero type 6 for Muscle) and — new — if no deadline of that type
-exists, insert one (time-ordered) and bump the count. A full dump is written to the log right before.
+### Complete today's activities (`CompleteToday`)
+For Strength (pending type 1, done type 3) and Cardio (pending type 0, done type 4):
+1. If a done-type entry exists with time > now, the skill is already done today: skip.
+2. Remove every pending-type entry (later entries shift down).
+3. Refresh the expired done entry in place, or append one, at now + 0xE100 (16 in-game hours).
+4. Progress = 0, sessions += 1, write the list back and the count.
+The list is sanity-checked (entry size 8, count ≤ capacity, ≤ 63) before any write.
+
+(A level-circle step was tried after test 3 and removed after test 4: the circle is script state.)
+
+### Focus points (`SetFocus`)
+Focus has no daily entry and no limit (the v1.0.0 watch saw `S+0x38` rise by 2 per Focus action,
+9 -> 19 in one session). The row writes the typed value; the action adds 10. Clamped 0..100000.
+Right after the write, a hardware write watch (`watch::Start`, DR3) runs on `S+0x38` for 6 s. At
+6.5 s the value is checked: kept -> toast `stats.msg.fgain` (+points %); reverted -> toast
+`stats.msg.reverted` and the log names the training data (same or moved) and every game instruction
+that wrote the value, with its registers. When the writer is the script interpreter's store
+(`game+0x3DE5520`), the script context is dumped too (`LogScriptContext`).
 
 ## What to expect
-- First use per session: usually instant (remembered address) or a short search; the log shows the
-  time and how many regions were read.
-- Levels: as in test 1 (worked).
-- `stats.daily`: the workout counters reset and Muscle/Cardio get a deadline 16 in-game hours out.
-  The fitness app's windows may still not fill. **Please run the watch test below.**
-
-### Watch test (what the next version needs)
-1. Player > Character > Stats & daily activities > *Watch training data* ON.
-2. Do one short activity of each kind if you can: gym weights (Muscle), run / punching bag
-   (Cardio), basketball / fishing (Focus). Note roughly when each finished and when the app ring
-   filled.
-3. Press *Write training data to log*, then send `log.txt`.
-The `stats: watch ...` lines show exactly which field/key the game changes when a window fills; the
-`provider ... vt +0x... get +0x...` lines show where each fitness-app value is read from.
+- Pressing *Complete today's workouts* marks Strength and Cardio done for 16 in-game hours and adds
+  the sessions. The level circle does not move and no "+X%" banner appears. Pressing again the same
+  day shows "already done".
+- Focus points: the row shows the same number as before a session; after *Add a Focus session* it
+  is 10 higher if the game keeps it ("Focus +10%"), otherwise "The game put its own Focus points
+  back" and the log has `stats: watch:` lines.
+- The fitness app may need to be reopened (or a short wait) to redraw.
 
 ## Risks
-- **Save effects**: levels, counters and (new) an inserted deadline entry are saved by the next
-  save. Back up your save. The inserted entry is the riskiest write: if the list has rules we do
-  not know (sorted differently, fixed slots), the game could react oddly; it is only added when no
-  entry of that type exists.
-- Wrong object: guarded by ids + three matching levels.
-- The memory search only reads; it stops at unload.
-- Data-store reads call game code on the script thread (SEH-guarded); a missing proof only turns
-  those log lines off.
-- Lucia is detected by model `0xE472B687`, everyone else counts as Jason.
+- **Save effects**: counters and list entries are saved by the next save. Back up your save.
+- Focus points: +10 = one watched session; the threshold for each Focus level is not mapped, so a
+  very large value may or may not raise the level at the next session.
+- The Focus write watch suspends each game thread for a moment to set a CPU debug register (6 s).
+- If the game later checks rules we do not know (e.g. the list order), the app could show odd states.
+- Wrong object: guarded by ids + three matching levels. Lucia is detected by model `0xE472B687`.
 
 ## Log lines (`%LOCALAPPDATA%\cpVICE\log.txt`)
 - `stats: proofs ok (...)`, `stats: data-store readers ok/ok/ok`
 - `stats: Jason training data at the remembered address 0x...` / `... next to Lucia at 0x...`
-- `stats: memory search done in N ms (a of b regions, M MB, K id hits, hint 0x...)`
-- `stats: image ref +0xRVA -> 0x... (needs +delta)` and `stats: n image refs near the training data`
-- `stats: ---- dump for Jason ...`, `stats: N +00: ...`, `stats: S +00: ...`, `stats: deadlines (n):`,
-  `stats: ds {type,sub,char} = v  provider 0x... vt +0x... get +0x...`
-- `stats: watch Jason S+0x20 ... -> ...`, `stats: watch ds {...} a -> b`, `stats: watch Jason deadlines a -> b`
-- `stats: Jason muscle save level x -> y (LVL n/4), event raised, game now reads LVL n`
-- `stats: Jason muscle - no deadline of type 3, added one at slot i (time t)`
-- `stats: Jason cardio workout marked done (n deadline changes, now t)`
+- `stats: memory search done in N ms (...)`
+- `stats: Jason muscle session credited: sessions a -> b, n pending entries removed, done-today entry until t (list x -> y, now t)`
+- `stats: Jason focus points a -> b at 0x... (watching for 6 s who writes it)`, then
+  `stats: Jason focus points still b after 6 s` or
+  `stats: Jason focus points now a (wrote b, was a); training data same|MOVED (0x... -> 0x...), old place holds v`
+- `stats: watch: focus points written by game+0xRVA (n x, value v) rax=... | code before: ...` /
+  `stats: watch: nothing wrote the focus points while watched`
+- `stats: script store: thread context 0x..., bytecode at 0x..., game image 0x...`, then
+  `stats: script bytecode|thread|header|program 0x...+OFF: <32 hex bytes>` lines
+- `stats: Jason cardio already done today (entry runs until t, now t) - not credited again`
+- `stats: watch Jason S+0x20 ... -> ...`, `stats: watch Jason deadlines a -> b`
 
 ## Not ported
 | id | reason |
 |---|---|
-| fitness windows (real crediting) | Crediting is done by game scripts (the level event has no C++ caller); needs the watch-test data to find the stored value(s). |
-| stat.body.* / stat.skill.lock / stat.needs.* / stat.criminal.* / up.* | Not mapped (see earlier notes). |
+| stat.body.* / stat.skill.lock / stat.needs.* / stat.criminal.* | Not mapped. |
 | Max Health/Stamina/Focus bar capacity | Separate attribute route, not ported. |

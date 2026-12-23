@@ -1,6 +1,6 @@
 // cpVICE - Vehicle tab, extra tools (repair & care, driving aids).
-// Every native below: layout read from the game's handler, argument values taken from the
-// reference trainer's own call sites (docs/features/vehicle.md). Menu callbacks run on the render
+// Every native below: layout read from the game's handler, argument values from known call
+// sites (docs/features/vehicle.md). Menu callbacks run on the render
 // thread, so everything that touches the game goes through script::Run / script::Every.
 #include "../features.hpp"
 #include <algorithm>
@@ -155,7 +155,7 @@ void Unlock(Handle v) {
 }
 int DoorCount(Handle v) {
   int n = native::Call<int>(N::GET_NUMBER_OF_DOORS, v);
-  return (n >= 2 && n <= 12) ? n : 8;   // same sanity range the reference uses
+  return (n >= 2 && n <= 12) ? n : 8;   // sanity range
 }
 void SetLights(Handle v, int mode) {
   native::Call(N::SET_LIGHTS, v, mode == 2 ? 2 : (mode == 1 ? 1 : 0));

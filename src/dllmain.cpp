@@ -3,6 +3,7 @@
 #include "game/game.hpp"
 #include "game/engine.hpp"
 #include "game/world.hpp"
+#include "game/watch.hpp"
 #include "render/overlay.hpp"
 #include "features/features.hpp"
 #include "ui/ui_internal.hpp"
@@ -45,6 +46,7 @@ static void WaitUnload() {
   while (!ui::UnloadRequested()) Sleep(100);
   Log("unload requested");
   features::ShutdownAll();
+  watch::Shutdown();
   ui::Save();
   engine::RemoveScriptHook();
   for (int i = 0; i < 200 && engine::ScriptHookUsers() > 0; i++) Sleep(10);

@@ -117,6 +117,7 @@ void Notify(const std::string& text);
 void NotifyKey(const char* key, ...);   // localized printf: NotifyKey("tp.saved", slot)
 
 bool IsOpen();
+bool DebugMode();                       // Settings > Debug mode (shows the debug lab)
 
 // Render-thread overlay drawing (ESP, HUD widgets). Called every frame even when the menu
 // is closed. Never call natives here: gather data in script::Every and hand it over.

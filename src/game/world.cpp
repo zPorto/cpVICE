@@ -7,6 +7,7 @@
 #include "ent.hpp"
 #include <cstring>
 #include <mutex>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 
@@ -75,7 +76,7 @@ uint32_t Joaat(std::string_view s) {
   return h;
 }
 
-// Player index 0 = the local player (the reference trainer passes 0 as well).
+// Player index 0 = the local player.
 Handle PlayerPed() { return native::Call<Handle>(N::PLAYER_PED, (uint64_t)0); }
 Handle Player() { Pending("Player"); return {}; }
 // The current-vehicle native's handler (0x4AB1610) returns the vehicle the player sits in, but on
@@ -118,8 +119,7 @@ bool Exists(Handle e) { return e.Valid(); }
 // World position.
 // The COORDS_GET native (0x27306B56B7FA2D4E) reads 0,0,0 in game on this build with any bone value
 // (log 2026-12-20: "-1" and "0" both gave the origin). For the player, and the vehicle the player
-// sits in, the position is read from the local player entity instead, the way the reference
-// trainer does (0x1804A9ED3 -> 0x180162BC0): entity+0x70 = {float x, y, z, i16 dx, i16 dy} with
+// sits in, the position is read from the local player entity instead: entity+0x70 = {float x, y, z, i16 dx, i16 dy} with
 // x += dx * 32 and y += dy * 32 (the map is stored as 32 m cells plus an offset). Car theft reads
 // vehicles the same way and found them in game, so the layout is confirmed.
 namespace {
@@ -242,7 +242,25 @@ bool Raycast(const Vec3&, const Vec3&, Vec3&, Handle*, Handle) { Pending("Raycas
 
 int WantedLevel() { return 0; }
 void SetWantedLevel(int) { Pending("SetWantedLevel"); }
-void ClockGet(int& h, int& m, int& s) { h = m = s = 0; Pending("ClockGet"); }
+bool ClockRead(Clock& out) {
+  static std::atomic<int> proof{0};   // 0 unknown, 1 ok, 2 failed (render and script threads)
+  if (!proof) {
+    if (!game::Ready()) return false;
+    const uintptr_t r = game::Rva(0x5DCD46);   // mov r9d, [clock+0xC] in the game's own date reader
+    proof = mem::Match(r, "44 8B 0D") && mem::RelTarget(r, 3, 7) == game::Rva(0xAB5CDC0 + 0xC) ? 1 : 2;
+    if (proof == 2) Log("world: game clock not proven - clock and date readouts stay off");
+  }
+  int32_t t[7] = {};
+  if (proof != 1 || !mem::Read(game::Rva(0xAB5CDC0), t, sizeof t)) return false;
+  const int day = t[1], mon = t[2], year = t[3];
+  if (year < 1900 || year > 2100 || mon < 0 || mon > 11 || day < 1 || day > 31 || t[4] < 0 || t[4] > 23 || t[5] < 0 ||
+      t[5] > 59 || t[6] < 0 || t[6] > 59)
+    return false;
+  static const int kOff[12] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};   // Sakamoto's weekday rule
+  const int y = year - (mon < 2 ? 1 : 0);
+  out = {year, mon + 1, day, t[4], t[5], t[6], (y + y / 4 - y / 100 + y / 400 + kOff[mon] + day) % 7};
+  return true;
+}
 // The clock native advances the in-game clock by the given amount.
 void ClockSet(int h, int m, int s) { native::Call(N::CLOCK_ADD, h, m, s); }
 void ClockSetTime(int h, int m) { native::Call(N::CLOCK_SET, ((h % 24) + 24) % 24, ((m % 60) + 60) % 60, 0, false); }

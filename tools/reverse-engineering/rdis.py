@@ -1,18 +1,17 @@
 # Capstone disassembler with objdump-like output (Intel syntax, "# 0xTARGET" for rip-relative).
 # usage:
-#   python dis.py full <pe> <out.asm>            whole .text, function by function (.pdata)
-#   python dis.py range <dll|game|pe> <va> [bytes]   disassemble a range (va in hex)
-#   python dis.py fn <dll|game|pe> <va>          disassemble one .pdata function containing va
+#   python rdis.py full <pe> <out.asm>             whole .text, function by function (.pdata)
+#   python rdis.py range <game|pe> <va> [bytes]    disassemble a range (va or game RVA in hex)
+#   python rdis.py fn <game|pe> <va>               disassemble one .pdata function containing va
 import sys, re, bisect, pefile
 from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 from capstone.x86 import X86_OP_MEM, X86_REG_RIP
 
-DLL = r"C:/Users/caiop/OneDrive/Desktop/Jogos/GTA VI (Claude Port)/Trainer/cpVICE/reference/trainer/GTA6.dll"
 GAME = r"D:/Games/Grand Theft Auto VI/game/game_scarlett_master.exe"
 
 _cache = {}
 def load(which):
-    path = {"dll": DLL, "game": GAME}.get(which, which)
+    path = {"game": GAME}.get(which, which)
     if path in _cache: return _cache[path]
     pe = pefile.PE(path, fast_load=True)
     pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY['IMAGE_DIRECTORY_ENTRY_EXCEPTION']])

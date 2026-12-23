@@ -1,48 +1,37 @@
 # cpVICE reverse-engineering handbook
 
-cpVICE is a clean-room singleplayer trainer for GTA VI 1.0.2.1 (Xbox Series build
+cpVICE is a singleplayer trainer for GTA VI 1.0.2.1 (Xbox Series build
 `game_scarlett_master.exe`), which recomp hosts such as LarpCity (`larp.exe`) and VODKA map
-and run natively on Windows. The reference trainer `reference/trainer/GTA6.dll` (13 MB, ~1,379 menu
-entries, ~140 modules) shows **what** is possible and **how the engine is reached**. We port
-the behaviour. We do not copy its code or its wording.
+and run natively on Windows. This handbook explains how the engine is reached and the rules
+every feature follows.
 
-## 1. Files (absolute paths)
+## 1. Files and tools
 
 The game: `D:/Games/Grand Theft Auto VI/game/game_scarlett_master.exe` (image base 0x140000000,
-VA = 0x140000000 + RVA). The RE workspace (`$S`) is a scratch folder and is rebuilt from
+VA = 0x140000000 + RVA). The RE workspace (`$S`) is a scratch folder, rebuilt from
 `tools/reverse-engineering/` in about a minute (objdump is not installed; capstone replaces it):
 
 ```sh
 py -3 -m venv $S/venv && $S/venv/Scripts/python -m pip install capstone pefile numpy
 mkdir $S/re && cp tools/reverse-engineering/* $S/re/ && cd $S/re
-../venv/Scripts/python rdis.py full dll dll.asm                       # 1.37M lines, objdump-style
 node natives.js "D:/Games/Grand Theft Auto VI/game/game_scarlett_master.exe" natives.tsv
-node index.js "<project>/reference/trainer/GTA6.dll" dll.asm .               # funcs.txt, strings.tsv, xref.tsv
-node --max-old-space-size=8000 sites.js "$S"                          # sites.tsv (writes $S/re/sites.tsv)
 ```
-(Run `sed` on the `.js` files first if their hard-coded paths differ.)
+(Run `sed` on the `.js` files first if their hard-coded paths differ. Run Python with `-I`: a local
+`dis.py` would otherwise shadow the standard library.)
 
 | file / tool | what |
 |---|---|
-| `dll.asm` | full disassembly of GTA6.dll, VA base 0x180000000 |
-| `funcs.txt` | per-function narrative: `str` (string refs with text), `call`, `tail`, `native <hash>`, `code <va>`, `data/rdata` refs |
-| `strings.tsv` / `xref.tsv` | every string `va \t text` / `stringVA \t functionVA \t instructionVA` |
 | `natives.tsv` | the game's native table: `hash \t handlerRVA \t errStubRVA` (6,818 natives) |
-| `sites.tsv` | every native call in the reference: `hash \t argsig (H handle, i, f, b, p, v Vec3) \t ret \t fn \t site` |
-| `rdis.py range game <rva> [bytes]` | disassemble game code; `rdis.py fn dll <va>` a whole reference function |
+| `rdis.py range game <rva> [bytes]` | disassemble game code |
 | `gx.py <rva>... [--max N] [--ctx B]` | rip-relative references to a game global/function (~15 s) |
 | `gcall.py <rva>...` | direct call/jmp references to a game function, with the containing function |
-| `gb.js <va> <n>` / `db.js <va> <n>` | game bytes (for proofs) / reference qwords |
-| `items.js <va>` | dump a `{name*, joaat, category, name*}` table from the reference |
-| `docs/reverse-engineering/data/catalog.tsv` | the reference's 1,379 menu ids: `id \t registrationFn \t label \t description \t strings` |
+| `gb.js <va> <n>` | game bytes (for proofs) |
 
-The old `*.sh` helpers expect objdump and the previous scratch path; use the Python tools instead.
 Never disassemble the whole game; its .text is 95 MB.
 
 ## 2. Engine model (already solved, implemented by the core)
 
-* **Natives**: `native::Get(hash)` returns the handler. The reference calls `0x180237de0`
-  with `rcx = hash` to do the same lookup. In funcs.txt these appear as `native <hash>`.
+* **Natives**: `native::Get(hash)` returns the handler.
 * **Handler ABI**: `void handler(Context* c)`, `c->args` = packed argument buffer,
   `c->ret` = return buffer, `c->status >= 0`. Handlers take the global native lock themselves
   (`call 0x140004b40` / `jmp 0x144d9dab0` on `0x14aad44e0`).
@@ -54,24 +43,23 @@ Never disassemble the whole game; its .text is 95 MB.
 * **Entity handles are 16 bytes** (`Handle{lo,hi}`), built from an engine object by
   `0x1402a6520(obj, outHandle, 2)`. Native `0x2DFE46C8D8A0DAA1(u8 player)` returns a player's
   ped handle (0xFF = local player).
-* **Anchoring** (what the reference does most): get a handler, byte-prove it with an IDA
-  pattern (`18001c240(handler, "56 57 ...")`), then follow an `E8` call at a fixed offset
-  (`18001e920(handler+off, 5)`) to reach the internal engine function. It then calls that
-  function directly with the C ABI, reads or writes globals it references, or detours it.
-  Port this with `native::Proven(hash, pattern)`, `native::Inner(hash, offset, pattern)`,
-  `mem::CallTarget`, `mem::RelTarget`, `hook::Create`, and `mem::Patch`.
+* **Anchoring**: get a handler, byte-prove it with a pattern, then follow an `E8` call at a fixed
+  offset to reach the internal engine function. Call it directly with the C ABI, read or write
+  the globals it references, or detour it. Tools: `native::Proven(hash, pattern)`,
+  `native::Inner(hash, offset, pattern)`, `mem::CallTarget`, `mem::RelTarget`, `hook::Create`,
+  `mem::Patch`, `ent::Fn(name, rva, proof)`.
 * **Script thread**: the core detours the script-thread update at RVA `0x4F677A0` and runs
   `script::Run` / `script::Every` jobs right after it. All native calls go there.
-* Byte patterns in the reference (`"48 8B 05 ?? ?? ?? ?? C3"` strings, 1,584 of them) are
-  **proofs**. Reuse them with `mem::Match` / `native::Proven` so a feature switches itself off
-  if the game build differs.
+* Byte patterns are **proofs**: check them with `mem::Match` / `native::Proven` so a feature
+  switches itself off if the game build differs.
+* **Host TLS rewrite**: recomp hosts rewrite `gs:[0x58]` reads, so wildcard those bytes in proofs.
 
 ## 3. cpVICE API (read the headers, do not edit them)
 
-* `src/core/common.hpp`: `Vec3`, `Handle`, `Log`, `DataDir`, `NowMs`
+* `src/core/common.hpp`: `Vec3`, `Handle`, `Log`, `DataDir`, `NowMs`; `src/core/version.hpp`: version
 * `src/game/game.hpp`: `game::`, `mem::`, `hook::`, `native::`, `script::`
 * `src/game/world.hpp`: shared helpers (player ped, coords, teleport, spawn, camera, raycast,
-  wanted, clock), implemented by the core agent. Use them; do not re-implement them.
+  wanted, clock). Use them; do not re-implement them.
 * `src/ui/menu.hpp`: `ui::Tab(id)`, `Page::Toggle/Action/Float/Int/Choice/ChoiceText/ToggleFloat/ToggleInt/List/Sub/Info/Separator`,
   `Item::OnChange/When/Value/NoSave/Hotkey/Confirm/Hidden`, `ui::Notify/NotifyKey`, `ui::OnDraw`,
   `ui::ReadText/WriteText`, and `render::WorldToScreen`
@@ -92,9 +80,8 @@ Rules:
 
 ## 4. Text and localization
 
-* Write **your own** short, practical text. Never paste the reference's descriptions.
-  Labels have at most ~28 characters. Descriptions are 1 or 2 plain sentences that say what
-  the item does and any condition ("On foot only.").
+* Short, practical text. Labels have at most ~28 characters. Descriptions are 1 or 2 plain
+  sentences that say what the item does and any condition ("On foot only.").
 * Every item needs `id` (label) and `id.d` (description) in **EN, PT-BR and ES**, with correct
   accents (UTF-8 source). Choice options use keys like `wld.weather.o.rain`.
 * Shared keys already provided by the core: `common.on`, `common.off`, `common.unavailable`,
@@ -102,20 +89,19 @@ Rules:
 
 ## 5. Ids and tabs
 
-Keep the reference's dotted ids where sensible, because they make the mapping auditable. Tabs:
+Dotted ids (`<tab>.<feature>`). Tabs:
 `player`, `move`, `weapon`, `vehicle`, `spawn`, `world`, `visual`, `game`, `misc`,
 `settings`. Inside a tab, group with `Sub("<tab>.<group>")` pages, so that no page holds more
 than about 20 rows.
 
 ## 6. Compile check
 
-`cmd //c "scripts\\check.cmd src\\features\\<file>.cpp"` from the project root, or from bash:
-`cd "/c/Users/caiop/Desktop/Jogos/GTA VI (Claude Port)/Trainer/cpVICE" && cmd //c "scripts\\check.cmd src\\features\\<file>.cpp"`.
-It must compile without errors. It does not link, because the core may not exist yet.
+`cmd //c "scripts\\check.cmd src\\features\\<file>.cpp"` from the project root. It must compile
+without errors or warnings. Full build: `cmd //c ".\\build.cmd"`.
 
 ## 7. Deliverables per group
 
 1. `src/features/<group>.cpp` (more files are fine: `<group>_<part>.cpp`)
 2. `docs/features/<group>.md`: for each feature: id, mechanism (native hashes with argument layout,
    internal RVAs, proofs, offsets), confidence (`verified` = checked against the game binary,
-   `inferred` = from the reference only), and a **Not ported** list with reasons.
+   `inferred` = not byte-proven), expect / risk / log lines, and a **Not ported** list with reasons.

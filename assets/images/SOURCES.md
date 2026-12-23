@@ -2,13 +2,14 @@
 
 Thumbnails shown in the preview card of the trainer's lists (Weapons → Give weapon, Money → Items,
 Vehicle → Spawn vehicle). They were downloaded from [GTA Base](https://www.gtabase.com/gta-6/) and
-resized to at most 256×144 (weapons and items as PNG, vehicle photos as JPEG).
+resized to at most 256×144 and stored as JPEG to keep the DLL small.
 
 **The images belong to their owners (gtabase.com / Rockstar Games).** They are kept here only for
 the user's personal use of this trainer; do not redistribute them.
 
 File names are the entry's name in lower case with every other run of characters turned into
-`-` (`ui::ImageKey`, e.g. "Chef's Knife" → `weapons/chef-s-knife.png`). An entry without a file
+`-` (`ui::ImageKey`, e.g. "Chef's Knife" → `weapons/chef-s-knife.jpg`, found as the `.jpg` of the
+same name). An entry without a file
 simply shows no picture. `build.cmd` embeds this folder in `cpVICE.dll` (`scripts/pack_images.ps1`),
 so nothing has to be shipped next to the DLL; a file in an `images` folder next to `cpVICE.dll`
 with the same relative name overrides the embedded copy.
@@ -20,114 +21,114 @@ their own use the "base weapon" picture shown on one of their variants' pages (t
 
 | File | Weapon | Source page | Image |
 |---|---|---|---|
-| `weapons/duke-1922.png` | Duke 1922 | https://www.gtabase.com/gta-6/weapons/the-silver-1922 | https://www.gtabase.com/images/gta-6/weapons/duke-1922.jpg |
-| `weapons/duke-mustang-357.png` | Duke Mustang .357 | https://www.gtabase.com/gta-6/weapons/couch-potato-mustang-357 | https://www.gtabase.com/images/gta-6/weapons/duke-mustang-357-v2.jpg |
-| `weapons/fairview-kalinga-50.png` | Fairview Kalinga .50 | https://www.gtabase.com/gta-6/weapons/kalinga-50 | https://www.gtabase.com/images/gta-6/weapons/fairview-kalinga-50.jpg |
-| `weapons/girardi-es18.png` | Girardi ES18 | https://www.gtabase.com/gta-6/weapons/es18 | https://www.gtabase.com/images/gta-6/weapons/girardi-es18.jpg |
-| `weapons/girardi-es9.png` | Girardi ES9 | https://www.gtabase.com/gta-6/weapons/quarter-mile-es9 | https://www.gtabase.com/images/gta-6/weapons/girardi-es9-v2.jpg |
-| `weapons/hawk-little-38.png` | Hawk & Little .38 | https://www.gtabase.com/gta-6/weapons/38 | https://www.gtabase.com/images/gta-6/weapons/hawk-little-38-v2.jpg |
-| `weapons/klose-k17.png` | Klose K17 | https://www.gtabase.com/gta-6/weapons/ejs-k17 | https://www.gtabase.com/images/gta-6/weapons/klose-k17.jpg |
-| `weapons/klose-k17-mcd.png` | Klose K17 MCD | https://www.gtabase.com/gta-6/weapons/k17-mcd | https://www.gtabase.com/images/gta-6/weapons/klose-k17-mcd.jpg |
-| `weapons/schlamm-drx.png` | Schlamm DRX | https://www.gtabase.com/gta-6/weapons/drx | https://www.gtabase.com/images/gta-6/weapons/schlamm-drx.jpg |
-| `weapons/scorpio-akulus.png` | Scorpio Akulus | https://www.gtabase.com/gta-6/weapons/akulus | https://www.gtabase.com/images/gta-6/weapons/scorpio-akulus.jpg |
-| `weapons/scorpio-nipper-38.png` | Scorpio Nipper .38 | https://www.gtabase.com/gta-6/weapons/mahi-nipper-38 | https://www.gtabase.com/images/gta-6/weapons/scorpio-nipper-38.jpg |
-| `weapons/wortham-wcr1.png` | Wortham WCR1 | https://www.gtabase.com/gta-6/weapons/wcr1 | https://www.gtabase.com/images/gta-6/weapons/wortham-wcr1-v2.jpg |
-| `weapons/adb-pd-90.png` | AdB PD-90 | https://www.gtabase.com/gta-6/weapons/pd-90 | https://www.gtabase.com/images/gta-6/weapons/adb-pd-90.jpg |
-| `weapons/bzi-vatra.png` | BZI Vatra | https://www.gtabase.com/gta-6/weapons/micro-smg | https://www.gtabase.com/images/gta-6/weapons/bzi-vatra.jpg |
-| `weapons/deever-tech-dsg.png` | Deever Tech DSG | https://www.gtabase.com/gta-6/weapons/pocketblast-dsg | https://www.gtabase.com/images/gta-6/weapons/deever-tech-dsg.jpg |
-| `weapons/schlamm-dw-9.png` | Schlamm DW-9 | https://www.gtabase.com/gta-6/weapons/furry-dw-9 | https://www.gtabase.com/images/gta-6/weapons/schlamm-dw-9.jpg |
-| `weapons/vom-feuer-vf5.png` | Vom Feuer VF5 | https://www.gtabase.com/gta-6/weapons/crabshack-vf5 | https://www.gtabase.com/images/gta-6/weapons/vom-feuer-vf5.jpg |
-| `weapons/vom-feuer-vf5c.png` | Vom Feuer VF5C | https://www.gtabase.com/gta-6/weapons/vf5c | https://www.gtabase.com/images/gta-6/weapons/vom-feuer-vf5c.jpg |
-| `weapons/wortham-w-10.png` | Wortham W-10 | https://www.gtabase.com/gta-6/weapons/chromium-w-10 | https://www.gtabase.com/images/gta-6/weapons/wortham-w-10.jpg |
-| `weapons/zhang-wu-type-9.png` | Zhang Wu Type 9 | https://www.gtabase.com/gta-6/weapons/type-9 | https://www.gtabase.com/images/gta-6/weapons/zhang-wu-type-9.jpg |
-| `weapons/adb-fra.png` | AdB FRA | https://www.gtabase.com/gta-6/weapons/fra | https://www.gtabase.com/images/gta-6/weapons/adb-fra.jpg |
-| `weapons/duke-556.png` | Duke 556 | https://www.gtabase.com/gta-6/weapons/grx-556 | https://www.gtabase.com/images/gta-6/weapons/556.jpg |
-| `weapons/hillinger-heathen.png` | Hillinger Heathen | https://www.gtabase.com/gta-6/weapons/heathen | https://www.gtabase.com/images/gta-6/weapons/hillinger-heathen.jpg |
-| `weapons/kozlov-hind.png` | Kozlov Hind | https://www.gtabase.com/gta-6/weapons/little-cuba-hind | https://www.gtabase.com/images/gta-6/weapons/kozlov-hind.jpg |
-| `weapons/kozlov-kz-59.png` | Kozlov KZ-59 | https://www.gtabase.com/gta-6/weapons/assault-rifle | https://www.gtabase.com/images/gta-6/weapons/kozlov-kz-59.jpg |
-| `weapons/vom-feuer-vf-g1.png` | Vom Feuer VF-G1 | https://www.gtabase.com/gta-6/weapons/vf-g1 | https://www.gtabase.com/images/gta-6/weapons/vom-feuer-vf-g1.jpg |
-| `weapons/hawk-little-mediator.png` | Hawk & Little Mediator | https://www.gtabase.com/gta-6/weapons/mediator | https://www.gtabase.com/images/gta-6/weapons/hawk-little-mediator.jpg |
-| `weapons/hillinger-m306.png` | Hillinger M306 | https://www.gtabase.com/gta-6/weapons/black-eagle-import-m306-tmr | https://www.gtabase.com/images/gta-6/weapons/hillinger-m306.jpg |
-| `weapons/hillinger-m306-tmr.png` | Hillinger M306 TMR | https://www.gtabase.com/gta-6/weapons/m306-tmr | https://www.gtabase.com/images/gta-6/weapons/hillinger-m306-tmr.jpg |
-| `weapons/wortham-w-14.png` | Wortham W-14 | https://www.gtabase.com/gta-6/weapons/w-14 | https://www.gtabase.com/images/gta-6/weapons/wortham-w-14.jpg |
-| `weapons/wortham-w-22.png` | Wortham W-22 | https://www.gtabase.com/gta-6/weapons/redneck-w-22 | https://www.gtabase.com/images/gta-6/weapons/w-22.jpg |
-| `weapons/fairview-ff-50.png` | Fairview FF-50 | https://www.gtabase.com/gta-6/weapons/ff-50 | https://www.gtabase.com/images/gta-6/weapons/fairview-ff-50.jpg |
-| `weapons/fairview-ff-sr.png` | Fairview FF-SR | https://www.gtabase.com/gta-6/weapons/ff-sr | https://www.gtabase.com/images/gta-6/weapons/fairview-ff-sr.jpg |
-| `weapons/fortune-son-laird-350.png` | Fortune & Son Laird 350 | https://www.gtabase.com/gta-6/weapons/bolt-action-sniper | https://www.gtabase.com/images/gta-6/weapons/fortune-son-laird-350.jpg |
-| `weapons/shrewsbury-sm-69.png` | Shrewsbury SM-69 | https://www.gtabase.com/gta-6/weapons/sm-69 | https://www.gtabase.com/images/gta-6/weapons/shrewsbury-sm-69.jpg |
-| `weapons/shrewsbury-sms-01.png` | Shrewsbury SMS-01 | https://www.gtabase.com/gta-6/weapons/sms-01 | https://www.gtabase.com/images/gta-6/weapons/shrewsbury-sms-01.jpg |
-| `weapons/fortune-son-gorse-425.png` | Fortune & Son Gorse 425 | https://www.gtabase.com/gta-6/weapons/gorse-425 | https://www.gtabase.com/images/gta-6/weapons/fortune-son-gorse-425-v2.jpg |
-| `weapons/fortune-son-moreland-850.png` | Fortune & Son Moreland 850 | https://www.gtabase.com/gta-6/weapons/cpd-moreland-850 | https://www.gtabase.com/images/gta-6/weapons/fortune-son-moreland-850.jpg |
-| `weapons/girardi-az1200.png` | Girardi AZ1200 | https://www.gtabase.com/gta-6/weapons/az1200 | https://www.gtabase.com/images/gta-6/weapons/girardi-az1200.jpg |
-| `weapons/girardi-super400.png` | Girardi Super400 | https://www.gtabase.com/gta-6/weapons/super400 | https://www.gtabase.com/images/gta-6/weapons/girardi-super400.jpg |
-| `weapons/girardi-verro.png` | Girardi Verro | https://www.gtabase.com/gta-6/weapons/verro | https://www.gtabase.com/images/gta-6/weapons/girardi-verro.jpg |
-| `weapons/goodwin-comshot-12.png` | Goodwin Comshot 12 | https://www.gtabase.com/gta-6/weapons/comshot-12 | https://www.gtabase.com/images/gta-6/weapons/goodwin-comshot-12.jpg |
-| `weapons/kozlov-kvga-12.png` | Kozlov KVGA-12 | https://www.gtabase.com/gta-6/weapons/kvga-12 | https://www.gtabase.com/images/gta-6/weapons/kozlov-kvga-12.jpg |
-| `weapons/mason-keen-longshot.png` | Mason & Keen Longshot | https://www.gtabase.com/gta-6/weapons/longshot | https://www.gtabase.com/images/gta-6/weapons/mason-keen-longshot.jpg |
-| `weapons/mason-keen-shortstraw.png` | Mason & Keen Shortstraw | https://www.gtabase.com/gta-6/weapons/shortstraw | https://www.gtabase.com/images/gta-6/weapons/mason-keen-shortstraw.jpg |
-| `weapons/shrewsbury-drifter.png` | Shrewsbury Drifter | https://www.gtabase.com/gta-6/weapons/dirty-drifter | https://www.gtabase.com/images/gta-6/weapons/shrewsbury-drifter-v2.jpg |
-| `weapons/shrewsbury-hobo.png` | Shrewsbury Hobo | https://www.gtabase.com/gta-6/weapons/hobo | https://www.gtabase.com/images/gta-6/weapons/shrewsbury-hobo-v2.jpg |
-| `weapons/goodwin-lmg-6.png` | Goodwin LMG 6 | https://www.gtabase.com/gta-6/weapons/lmg-6 | https://www.gtabase.com/images/gta-6/weapons/lmg-6.jpg |
-| `weapons/arras-bullhead.png` | Arras Bullhead | https://www.gtabase.com/gta-6/weapons/speargun | https://www.gtabase.com/images/gta-6/weapons/arras-bullhead-speargun.jpg |
-| `weapons/hauners-h-at.png` | Hauners H-AT | https://www.gtabase.com/gta-6/weapons/rpg-rocket-launcher | https://www.gtabase.com/images/gta-6/weapons/hauners-h-at.jpg |
-| `weapons/hillinger-boomer.png` | Hillinger Boomer | https://www.gtabase.com/gta-6/weapons/boomer | https://www.gtabase.com/images/gta-6/weapons/hillinger-boomer.jpg |
-| `weapons/arras-flasher.png` | Arras Flasher | https://www.gtabase.com/gta-6/weapons/arras-flasher | https://www.gtabase.com/images/gta-6/weapons/arras-flasher.jpg |
-| `weapons/flash-grenade.png` | Flash Grenade | https://www.gtabase.com/gta-6/weapons/flashbang | https://www.gtabase.com/images/gta-6/weapons/flash-grenade.jpg |
-| `weapons/frag-grenade.png` | Frag Grenade | https://www.gtabase.com/gta-6/weapons/grenade | https://www.gtabase.com/images/gta-6/weapons/frag-grenade.jpg |
-| `weapons/molotov.png` | Molotov | https://www.gtabase.com/gta-6/weapons/molotov | https://www.gtabase.com/images/gta-6/weapons/molotov.jpg |
-| `weapons/aluminum-bat.png` | Aluminum Bat | https://www.gtabase.com/gta-6/weapons/aluminum-bat | https://www.gtabase.com/images/gta-6/weapons/aluminum-bat.jpg |
-| `weapons/baseball-bat.png` | Baseball Bat | https://www.gtabase.com/gta-6/weapons/baseball-bat | https://www.gtabase.com/images/gta-6/weapons/baseball-bat.jpg |
-| `weapons/baton.png` | Baton | https://www.gtabase.com/gta-6/weapons/baton | https://www.gtabase.com/images/gta-6/weapons/baton.jpg |
-| `weapons/bushcraft-knife.png` | Bushcraft Knife | https://www.gtabase.com/gta-6/weapons/bushcraft-knife | https://www.gtabase.com/images/gta-6/weapons/bushcraft-knife.jpg |
-| `weapons/chef-s-knife.png` | Chef's Knife | https://www.gtabase.com/gta-6/weapons/chefs-knife | https://www.gtabase.com/images/gta-6/weapons/chefs-knife.jpg |
-| `weapons/cleaver.png` | Cleaver | https://www.gtabase.com/gta-6/weapons/cleaver | https://www.gtabase.com/images/gta-6/weapons/cleaver.jpg |
-| `weapons/club-hammer.png` | Club Hammer | https://www.gtabase.com/gta-6/weapons/club-hammer | https://www.gtabase.com/images/gta-6/weapons/club-hammer.jpg |
-| `weapons/combat-knife.png` | Combat Knife | https://www.gtabase.com/gta-6/weapons/combat-knife | https://www.gtabase.com/images/gta-6/weapons/combat-knife.jpg |
-| `weapons/crowbar.png` | Crowbar | https://www.gtabase.com/gta-6/weapons/crowbar | https://www.gtabase.com/images/gta-6/weapons/crowbar.jpg |
-| `weapons/diving-knife.png` | Diving Knife | https://www.gtabase.com/gta-6/weapons/diving-knife | https://www.gtabase.com/images/gta-6/weapons/diving-knife.jpg |
-| `weapons/edc-knife.png` | EDC Knife | https://www.gtabase.com/gta-6/weapons/edc-knife | https://www.gtabase.com/images/gta-6/weapons/edc-knife.jpg |
-| `weapons/fillet-knife.png` | Fillet Knife | https://www.gtabase.com/gta-6/weapons/fillet-knife | https://www.gtabase.com/images/gta-6/weapons/fillet-knife.jpg |
-| `weapons/machete.png` | Machete | https://www.gtabase.com/gta-6/weapons/heavy-duty-blade | https://www.gtabase.com/images/gta-6/weapons/machete.jpg |
-| `weapons/mallet.png` | Mallet | https://www.gtabase.com/gta-6/weapons/mallet | https://www.gtabase.com/images/gta-6/weapons/mallet.jpg |
-| `weapons/pipe.png` | Pipe | https://www.gtabase.com/gta-6/weapons/pipe | https://www.gtabase.com/images/gta-6/weapons/pipe.jpg |
-| `weapons/pool-cue.png` | Pool Cue | https://www.gtabase.com/gta-6/weapons/pool-cue | https://www.gtabase.com/images/gta-6/weapons/pool-cue.jpg |
-| `weapons/shovel.png` | Shovel | https://www.gtabase.com/gta-6/weapons/shovel | https://www.gtabase.com/images/gta-6/weapons/shovel.jpg |
-| `weapons/sledgehammer.png` | Sledgehammer | https://www.gtabase.com/gta-6/weapons/sledgehammer | https://www.gtabase.com/images/gta-6/weapons/sledgehammer.jpg |
-| `weapons/spade.png` | Spade | https://www.gtabase.com/gta-6/weapons/spade | https://www.gtabase.com/images/gta-6/weapons/spade.jpg |
-| `weapons/survival-knife.png` | Survival Knife | https://www.gtabase.com/gta-6/weapons/survival-knife | https://www.gtabase.com/images/gta-6/weapons/survival-knife.jpg |
-| `weapons/torque-wrench.png` | Torque Wrench | https://www.gtabase.com/gta-6/weapons/torque-wrench | https://www.gtabase.com/images/gta-6/weapons/torque-wrench.jpg |
-| `weapons/vegetable-knife.png` | Vegetable Knife | https://www.gtabase.com/gta-6/weapons/vegetable-knife | https://www.gtabase.com/images/gta-6/weapons/vegetable-knife.jpg |
-| `weapons/wrench.png` | Wrench | https://www.gtabase.com/gta-6/weapons/wrench | https://www.gtabase.com/images/gta-6/weapons/wrench-2.jpg |
-| `weapons/basketball.png` | Basketball | https://www.gtabase.com/gta-6/weapons/basketball | https://www.gtabase.com/images/gta-6/weapons/basketball.jpg |
-| `weapons/easter-egg.png` | Easter Egg | https://www.gtabase.com/gta-6/weapons/easter-egg | https://www.gtabase.com/images/gta-6/weapons/easter-egg.jpg |
-| `weapons/football.png` | Football | https://www.gtabase.com/gta-6/weapons/football | https://www.gtabase.com/images/gta-6/weapons/football.jpg |
-| `weapons/golf-club.png` | Golf Club | https://www.gtabase.com/gta-6/weapons/golf-club | https://www.gtabase.com/images/gta-6/weapons/golf-club.jpg |
-| `weapons/mini-football.png` | Mini Football | https://www.gtabase.com/gta-6/weapons/mini-football | https://www.gtabase.com/images/gta-6/weapons/mini-football.jpg |
-| `weapons/tennis-racket.png` | Tennis Racket | https://www.gtabase.com/gta-6/weapons/tennis-racket | https://www.gtabase.com/images/gta-6/weapons/tennis-racket.jpg |
-| `weapons/volleyball.png` | Volleyball | https://www.gtabase.com/gta-6/weapons/volleyball | https://www.gtabase.com/images/gta-6/weapons/volleyball.jpg |
-| `weapons/wheee-disc.png` | Wheee Disc | https://www.gtabase.com/gta-6/weapons/wheee-disc | https://www.gtabase.com/images/gta-6/weapons/wheee-disc-4.jpg |
+| `weapons/duke-1922.jpg` | Duke 1922 | https://www.gtabase.com/gta-6/weapons/the-silver-1922 | https://www.gtabase.com/images/gta-6/weapons/duke-1922.jpg |
+| `weapons/duke-mustang-357.jpg` | Duke Mustang .357 | https://www.gtabase.com/gta-6/weapons/couch-potato-mustang-357 | https://www.gtabase.com/images/gta-6/weapons/duke-mustang-357-v2.jpg |
+| `weapons/fairview-kalinga-50.jpg` | Fairview Kalinga .50 | https://www.gtabase.com/gta-6/weapons/kalinga-50 | https://www.gtabase.com/images/gta-6/weapons/fairview-kalinga-50.jpg |
+| `weapons/girardi-es18.jpg` | Girardi ES18 | https://www.gtabase.com/gta-6/weapons/es18 | https://www.gtabase.com/images/gta-6/weapons/girardi-es18.jpg |
+| `weapons/girardi-es9.jpg` | Girardi ES9 | https://www.gtabase.com/gta-6/weapons/quarter-mile-es9 | https://www.gtabase.com/images/gta-6/weapons/girardi-es9-v2.jpg |
+| `weapons/hawk-little-38.jpg` | Hawk & Little .38 | https://www.gtabase.com/gta-6/weapons/38 | https://www.gtabase.com/images/gta-6/weapons/hawk-little-38-v2.jpg |
+| `weapons/klose-k17.jpg` | Klose K17 | https://www.gtabase.com/gta-6/weapons/ejs-k17 | https://www.gtabase.com/images/gta-6/weapons/klose-k17.jpg |
+| `weapons/klose-k17-mcd.jpg` | Klose K17 MCD | https://www.gtabase.com/gta-6/weapons/k17-mcd | https://www.gtabase.com/images/gta-6/weapons/klose-k17-mcd.jpg |
+| `weapons/schlamm-drx.jpg` | Schlamm DRX | https://www.gtabase.com/gta-6/weapons/drx | https://www.gtabase.com/images/gta-6/weapons/schlamm-drx.jpg |
+| `weapons/scorpio-akulus.jpg` | Scorpio Akulus | https://www.gtabase.com/gta-6/weapons/akulus | https://www.gtabase.com/images/gta-6/weapons/scorpio-akulus.jpg |
+| `weapons/scorpio-nipper-38.jpg` | Scorpio Nipper .38 | https://www.gtabase.com/gta-6/weapons/mahi-nipper-38 | https://www.gtabase.com/images/gta-6/weapons/scorpio-nipper-38.jpg |
+| `weapons/wortham-wcr1.jpg` | Wortham WCR1 | https://www.gtabase.com/gta-6/weapons/wcr1 | https://www.gtabase.com/images/gta-6/weapons/wortham-wcr1-v2.jpg |
+| `weapons/adb-pd-90.jpg` | AdB PD-90 | https://www.gtabase.com/gta-6/weapons/pd-90 | https://www.gtabase.com/images/gta-6/weapons/adb-pd-90.jpg |
+| `weapons/bzi-vatra.jpg` | BZI Vatra | https://www.gtabase.com/gta-6/weapons/micro-smg | https://www.gtabase.com/images/gta-6/weapons/bzi-vatra.jpg |
+| `weapons/deever-tech-dsg.jpg` | Deever Tech DSG | https://www.gtabase.com/gta-6/weapons/pocketblast-dsg | https://www.gtabase.com/images/gta-6/weapons/deever-tech-dsg.jpg |
+| `weapons/schlamm-dw-9.jpg` | Schlamm DW-9 | https://www.gtabase.com/gta-6/weapons/furry-dw-9 | https://www.gtabase.com/images/gta-6/weapons/schlamm-dw-9.jpg |
+| `weapons/vom-feuer-vf5.jpg` | Vom Feuer VF5 | https://www.gtabase.com/gta-6/weapons/crabshack-vf5 | https://www.gtabase.com/images/gta-6/weapons/vom-feuer-vf5.jpg |
+| `weapons/vom-feuer-vf5c.jpg` | Vom Feuer VF5C | https://www.gtabase.com/gta-6/weapons/vf5c | https://www.gtabase.com/images/gta-6/weapons/vom-feuer-vf5c.jpg |
+| `weapons/wortham-w-10.jpg` | Wortham W-10 | https://www.gtabase.com/gta-6/weapons/chromium-w-10 | https://www.gtabase.com/images/gta-6/weapons/wortham-w-10.jpg |
+| `weapons/zhang-wu-type-9.jpg` | Zhang Wu Type 9 | https://www.gtabase.com/gta-6/weapons/type-9 | https://www.gtabase.com/images/gta-6/weapons/zhang-wu-type-9.jpg |
+| `weapons/adb-fra.jpg` | AdB FRA | https://www.gtabase.com/gta-6/weapons/fra | https://www.gtabase.com/images/gta-6/weapons/adb-fra.jpg |
+| `weapons/duke-556.jpg` | Duke 556 | https://www.gtabase.com/gta-6/weapons/grx-556 | https://www.gtabase.com/images/gta-6/weapons/556.jpg |
+| `weapons/hillinger-heathen.jpg` | Hillinger Heathen | https://www.gtabase.com/gta-6/weapons/heathen | https://www.gtabase.com/images/gta-6/weapons/hillinger-heathen.jpg |
+| `weapons/kozlov-hind.jpg` | Kozlov Hind | https://www.gtabase.com/gta-6/weapons/little-cuba-hind | https://www.gtabase.com/images/gta-6/weapons/kozlov-hind.jpg |
+| `weapons/kozlov-kz-59.jpg` | Kozlov KZ-59 | https://www.gtabase.com/gta-6/weapons/assault-rifle | https://www.gtabase.com/images/gta-6/weapons/kozlov-kz-59.jpg |
+| `weapons/vom-feuer-vf-g1.jpg` | Vom Feuer VF-G1 | https://www.gtabase.com/gta-6/weapons/vf-g1 | https://www.gtabase.com/images/gta-6/weapons/vom-feuer-vf-g1.jpg |
+| `weapons/hawk-little-mediator.jpg` | Hawk & Little Mediator | https://www.gtabase.com/gta-6/weapons/mediator | https://www.gtabase.com/images/gta-6/weapons/hawk-little-mediator.jpg |
+| `weapons/hillinger-m306.jpg` | Hillinger M306 | https://www.gtabase.com/gta-6/weapons/black-eagle-import-m306-tmr | https://www.gtabase.com/images/gta-6/weapons/hillinger-m306.jpg |
+| `weapons/hillinger-m306-tmr.jpg` | Hillinger M306 TMR | https://www.gtabase.com/gta-6/weapons/m306-tmr | https://www.gtabase.com/images/gta-6/weapons/hillinger-m306-tmr.jpg |
+| `weapons/wortham-w-14.jpg` | Wortham W-14 | https://www.gtabase.com/gta-6/weapons/w-14 | https://www.gtabase.com/images/gta-6/weapons/wortham-w-14.jpg |
+| `weapons/wortham-w-22.jpg` | Wortham W-22 | https://www.gtabase.com/gta-6/weapons/redneck-w-22 | https://www.gtabase.com/images/gta-6/weapons/w-22.jpg |
+| `weapons/fairview-ff-50.jpg` | Fairview FF-50 | https://www.gtabase.com/gta-6/weapons/ff-50 | https://www.gtabase.com/images/gta-6/weapons/fairview-ff-50.jpg |
+| `weapons/fairview-ff-sr.jpg` | Fairview FF-SR | https://www.gtabase.com/gta-6/weapons/ff-sr | https://www.gtabase.com/images/gta-6/weapons/fairview-ff-sr.jpg |
+| `weapons/fortune-son-laird-350.jpg` | Fortune & Son Laird 350 | https://www.gtabase.com/gta-6/weapons/bolt-action-sniper | https://www.gtabase.com/images/gta-6/weapons/fortune-son-laird-350.jpg |
+| `weapons/shrewsbury-sm-69.jpg` | Shrewsbury SM-69 | https://www.gtabase.com/gta-6/weapons/sm-69 | https://www.gtabase.com/images/gta-6/weapons/shrewsbury-sm-69.jpg |
+| `weapons/shrewsbury-sms-01.jpg` | Shrewsbury SMS-01 | https://www.gtabase.com/gta-6/weapons/sms-01 | https://www.gtabase.com/images/gta-6/weapons/shrewsbury-sms-01.jpg |
+| `weapons/fortune-son-gorse-425.jpg` | Fortune & Son Gorse 425 | https://www.gtabase.com/gta-6/weapons/gorse-425 | https://www.gtabase.com/images/gta-6/weapons/fortune-son-gorse-425-v2.jpg |
+| `weapons/fortune-son-moreland-850.jpg` | Fortune & Son Moreland 850 | https://www.gtabase.com/gta-6/weapons/cpd-moreland-850 | https://www.gtabase.com/images/gta-6/weapons/fortune-son-moreland-850.jpg |
+| `weapons/girardi-az1200.jpg` | Girardi AZ1200 | https://www.gtabase.com/gta-6/weapons/az1200 | https://www.gtabase.com/images/gta-6/weapons/girardi-az1200.jpg |
+| `weapons/girardi-super400.jpg` | Girardi Super400 | https://www.gtabase.com/gta-6/weapons/super400 | https://www.gtabase.com/images/gta-6/weapons/girardi-super400.jpg |
+| `weapons/girardi-verro.jpg` | Girardi Verro | https://www.gtabase.com/gta-6/weapons/verro | https://www.gtabase.com/images/gta-6/weapons/girardi-verro.jpg |
+| `weapons/goodwin-comshot-12.jpg` | Goodwin Comshot 12 | https://www.gtabase.com/gta-6/weapons/comshot-12 | https://www.gtabase.com/images/gta-6/weapons/goodwin-comshot-12.jpg |
+| `weapons/kozlov-kvga-12.jpg` | Kozlov KVGA-12 | https://www.gtabase.com/gta-6/weapons/kvga-12 | https://www.gtabase.com/images/gta-6/weapons/kozlov-kvga-12.jpg |
+| `weapons/mason-keen-longshot.jpg` | Mason & Keen Longshot | https://www.gtabase.com/gta-6/weapons/longshot | https://www.gtabase.com/images/gta-6/weapons/mason-keen-longshot.jpg |
+| `weapons/mason-keen-shortstraw.jpg` | Mason & Keen Shortstraw | https://www.gtabase.com/gta-6/weapons/shortstraw | https://www.gtabase.com/images/gta-6/weapons/mason-keen-shortstraw.jpg |
+| `weapons/shrewsbury-drifter.jpg` | Shrewsbury Drifter | https://www.gtabase.com/gta-6/weapons/dirty-drifter | https://www.gtabase.com/images/gta-6/weapons/shrewsbury-drifter-v2.jpg |
+| `weapons/shrewsbury-hobo.jpg` | Shrewsbury Hobo | https://www.gtabase.com/gta-6/weapons/hobo | https://www.gtabase.com/images/gta-6/weapons/shrewsbury-hobo-v2.jpg |
+| `weapons/goodwin-lmg-6.jpg` | Goodwin LMG 6 | https://www.gtabase.com/gta-6/weapons/lmg-6 | https://www.gtabase.com/images/gta-6/weapons/lmg-6.jpg |
+| `weapons/arras-bullhead.jpg` | Arras Bullhead | https://www.gtabase.com/gta-6/weapons/speargun | https://www.gtabase.com/images/gta-6/weapons/arras-bullhead-speargun.jpg |
+| `weapons/hauners-h-at.jpg` | Hauners H-AT | https://www.gtabase.com/gta-6/weapons/rpg-rocket-launcher | https://www.gtabase.com/images/gta-6/weapons/hauners-h-at.jpg |
+| `weapons/hillinger-boomer.jpg` | Hillinger Boomer | https://www.gtabase.com/gta-6/weapons/boomer | https://www.gtabase.com/images/gta-6/weapons/hillinger-boomer.jpg |
+| `weapons/arras-flasher.jpg` | Arras Flasher | https://www.gtabase.com/gta-6/weapons/arras-flasher | https://www.gtabase.com/images/gta-6/weapons/arras-flasher.jpg |
+| `weapons/flash-grenade.jpg` | Flash Grenade | https://www.gtabase.com/gta-6/weapons/flashbang | https://www.gtabase.com/images/gta-6/weapons/flash-grenade.jpg |
+| `weapons/frag-grenade.jpg` | Frag Grenade | https://www.gtabase.com/gta-6/weapons/grenade | https://www.gtabase.com/images/gta-6/weapons/frag-grenade.jpg |
+| `weapons/molotov.jpg` | Molotov | https://www.gtabase.com/gta-6/weapons/molotov | https://www.gtabase.com/images/gta-6/weapons/molotov.jpg |
+| `weapons/aluminum-bat.jpg` | Aluminum Bat | https://www.gtabase.com/gta-6/weapons/aluminum-bat | https://www.gtabase.com/images/gta-6/weapons/aluminum-bat.jpg |
+| `weapons/baseball-bat.jpg` | Baseball Bat | https://www.gtabase.com/gta-6/weapons/baseball-bat | https://www.gtabase.com/images/gta-6/weapons/baseball-bat.jpg |
+| `weapons/baton.jpg` | Baton | https://www.gtabase.com/gta-6/weapons/baton | https://www.gtabase.com/images/gta-6/weapons/baton.jpg |
+| `weapons/bushcraft-knife.jpg` | Bushcraft Knife | https://www.gtabase.com/gta-6/weapons/bushcraft-knife | https://www.gtabase.com/images/gta-6/weapons/bushcraft-knife.jpg |
+| `weapons/chef-s-knife.jpg` | Chef's Knife | https://www.gtabase.com/gta-6/weapons/chefs-knife | https://www.gtabase.com/images/gta-6/weapons/chefs-knife.jpg |
+| `weapons/cleaver.jpg` | Cleaver | https://www.gtabase.com/gta-6/weapons/cleaver | https://www.gtabase.com/images/gta-6/weapons/cleaver.jpg |
+| `weapons/club-hammer.jpg` | Club Hammer | https://www.gtabase.com/gta-6/weapons/club-hammer | https://www.gtabase.com/images/gta-6/weapons/club-hammer.jpg |
+| `weapons/combat-knife.jpg` | Combat Knife | https://www.gtabase.com/gta-6/weapons/combat-knife | https://www.gtabase.com/images/gta-6/weapons/combat-knife.jpg |
+| `weapons/crowbar.jpg` | Crowbar | https://www.gtabase.com/gta-6/weapons/crowbar | https://www.gtabase.com/images/gta-6/weapons/crowbar.jpg |
+| `weapons/diving-knife.jpg` | Diving Knife | https://www.gtabase.com/gta-6/weapons/diving-knife | https://www.gtabase.com/images/gta-6/weapons/diving-knife.jpg |
+| `weapons/edc-knife.jpg` | EDC Knife | https://www.gtabase.com/gta-6/weapons/edc-knife | https://www.gtabase.com/images/gta-6/weapons/edc-knife.jpg |
+| `weapons/fillet-knife.jpg` | Fillet Knife | https://www.gtabase.com/gta-6/weapons/fillet-knife | https://www.gtabase.com/images/gta-6/weapons/fillet-knife.jpg |
+| `weapons/machete.jpg` | Machete | https://www.gtabase.com/gta-6/weapons/heavy-duty-blade | https://www.gtabase.com/images/gta-6/weapons/machete.jpg |
+| `weapons/mallet.jpg` | Mallet | https://www.gtabase.com/gta-6/weapons/mallet | https://www.gtabase.com/images/gta-6/weapons/mallet.jpg |
+| `weapons/pipe.jpg` | Pipe | https://www.gtabase.com/gta-6/weapons/pipe | https://www.gtabase.com/images/gta-6/weapons/pipe.jpg |
+| `weapons/pool-cue.jpg` | Pool Cue | https://www.gtabase.com/gta-6/weapons/pool-cue | https://www.gtabase.com/images/gta-6/weapons/pool-cue.jpg |
+| `weapons/shovel.jpg` | Shovel | https://www.gtabase.com/gta-6/weapons/shovel | https://www.gtabase.com/images/gta-6/weapons/shovel.jpg |
+| `weapons/sledgehammer.jpg` | Sledgehammer | https://www.gtabase.com/gta-6/weapons/sledgehammer | https://www.gtabase.com/images/gta-6/weapons/sledgehammer.jpg |
+| `weapons/spade.jpg` | Spade | https://www.gtabase.com/gta-6/weapons/spade | https://www.gtabase.com/images/gta-6/weapons/spade.jpg |
+| `weapons/survival-knife.jpg` | Survival Knife | https://www.gtabase.com/gta-6/weapons/survival-knife | https://www.gtabase.com/images/gta-6/weapons/survival-knife.jpg |
+| `weapons/torque-wrench.jpg` | Torque Wrench | https://www.gtabase.com/gta-6/weapons/torque-wrench | https://www.gtabase.com/images/gta-6/weapons/torque-wrench.jpg |
+| `weapons/vegetable-knife.jpg` | Vegetable Knife | https://www.gtabase.com/gta-6/weapons/vegetable-knife | https://www.gtabase.com/images/gta-6/weapons/vegetable-knife.jpg |
+| `weapons/wrench.jpg` | Wrench | https://www.gtabase.com/gta-6/weapons/wrench | https://www.gtabase.com/images/gta-6/weapons/wrench-2.jpg |
+| `weapons/basketball.jpg` | Basketball | https://www.gtabase.com/gta-6/weapons/basketball | https://www.gtabase.com/images/gta-6/weapons/basketball.jpg |
+| `weapons/easter-egg.jpg` | Easter Egg | https://www.gtabase.com/gta-6/weapons/easter-egg | https://www.gtabase.com/images/gta-6/weapons/easter-egg.jpg |
+| `weapons/football.jpg` | Football | https://www.gtabase.com/gta-6/weapons/football | https://www.gtabase.com/images/gta-6/weapons/football.jpg |
+| `weapons/golf-club.jpg` | Golf Club | https://www.gtabase.com/gta-6/weapons/golf-club | https://www.gtabase.com/images/gta-6/weapons/golf-club.jpg |
+| `weapons/mini-football.jpg` | Mini Football | https://www.gtabase.com/gta-6/weapons/mini-football | https://www.gtabase.com/images/gta-6/weapons/mini-football.jpg |
+| `weapons/tennis-racket.jpg` | Tennis Racket | https://www.gtabase.com/gta-6/weapons/tennis-racket | https://www.gtabase.com/images/gta-6/weapons/tennis-racket.jpg |
+| `weapons/volleyball.jpg` | Volleyball | https://www.gtabase.com/gta-6/weapons/volleyball | https://www.gtabase.com/images/gta-6/weapons/volleyball.jpg |
+| `weapons/wheee-disc.jpg` | Wheee Disc | https://www.gtabase.com/gta-6/weapons/wheee-disc | https://www.gtabase.com/images/gta-6/weapons/wheee-disc-4.jpg |
 
 ### Weapons with no image on GTA Base
 
 These weapons have no page (or the page is behind a bot check) on GTA Base, so the menu shows no picture:
 
-- AdB M350 (`weapons/adb-m350.png`)
-- Deever Tech GLR40 (`weapons/deever-tech-glr40.png`)
-- Homing Launcher (`weapons/homing-launcher.png`)
-- Coil Shocker (`weapons/coil-shocker.png`)
-- Sticky Bomb (`weapons/sticky-bomb.png`)
-- Brass Knuckles (`weapons/brass-knuckles.png`)
-- Claw Hammer (`weapons/claw-hammer.png`)
-- Hunting Knife (`weapons/hunting-knife.png`)
-- Pipe Wrench (`weapons/pipe-wrench.png`)
-- Switchblade (`weapons/switchblade.png`)
-- Binoculars (`weapons/binoculars.png`)
-- Gas Can (`weapons/gas-can.png`)
-- Camera (`weapons/camera.png`)
-- Fishing Rod (`weapons/fishing-rod.png`)
-- Flashlight (`weapons/flashlight.png`)
-- High-Tech Binoculars (`weapons/high-tech-binoculars.png`)
-- Metal Detector (`weapons/metal-detector.png`)
+- AdB M350 (`weapons/adb-m350.jpg`)
+- Deever Tech GLR40 (`weapons/deever-tech-glr40.jpg`)
+- Homing Launcher (`weapons/homing-launcher.jpg`)
+- Coil Shocker (`weapons/coil-shocker.jpg`)
+- Sticky Bomb (`weapons/sticky-bomb.jpg`)
+- Brass Knuckles (`weapons/brass-knuckles.jpg`)
+- Claw Hammer (`weapons/claw-hammer.jpg`)
+- Hunting Knife (`weapons/hunting-knife.jpg`)
+- Pipe Wrench (`weapons/pipe-wrench.jpg`)
+- Switchblade (`weapons/switchblade.jpg`)
+- Binoculars (`weapons/binoculars.jpg`)
+- Gas Can (`weapons/gas-can.jpg`)
+- Camera (`weapons/camera.jpg`)
+- Fishing Rod (`weapons/fishing-rod.jpg`)
+- Flashlight (`weapons/flashlight.jpg`)
+- High-Tech Binoculars (`weapons/high-tech-binoculars.jpg`)
+- Metal Detector (`weapons/metal-detector.jpg`)
 
 ## Items (3 of 37)
 
@@ -136,46 +137,46 @@ that clearly shows the item; the other items have no picture.
 
 | File | Item | Source page | Note |
 |---|---|---|---|
-| `items/key-cloner.png` | Key cloner | https://www.gtabase.com/gta-6/articles/how-to-get-key-cloner-in-gta-6-to-steal-keyless-cars | screenshot of the Key Cloner plugin being installed (cropped to the phone) |
-| `items/dye-pack-jammer.png` | Dye pack jammer | https://www.gtabase.com/gta-6/articles/how-to-not-set-off-dye-packs-in-gta-6-for-moneymaking | screenshot of the Dye Pack Jammer pickup |
-| `items/parachute.png` | Parachute | https://www.gtabase.com/gta-6/articles/how-to-use-a-parachute-in-gta-6-and-all-base-jump-locations-rewards | screenshot of parachutes for sale at Ammu-Nation (cropped) |
+| `items/key-cloner.jpg` | Key cloner | https://www.gtabase.com/gta-6/articles/how-to-get-key-cloner-in-gta-6-to-steal-keyless-cars | screenshot of the Key Cloner plugin being installed (cropped to the phone) |
+| `items/dye-pack-jammer.jpg` | Dye pack jammer | https://www.gtabase.com/gta-6/articles/how-to-not-set-off-dye-packs-in-gta-6-for-moneymaking | screenshot of the Dye Pack Jammer pickup |
+| `items/parachute.jpg` | Parachute | https://www.gtabase.com/gta-6/articles/how-to-use-a-parachute-in-gta-6-and-all-base-jump-locations-rewards | screenshot of parachutes for sale at Ammu-Nation (cropped) |
 
 ### Items with no image
 
-- Lockpick (`items/lockpick.png`)
-- Crowbar (`items/crowbar.png`)
-- Bolt cutters (`items/bolt-cutters.png`)
-- Screwdriver (`items/screwdriver.png`)
-- Slim jim (`items/slim-jim.png`)
-- Snap gun (`items/snap-gun.png`)
-- Cut-off tool (`items/cut-off-tool.png`)
-- Cable ties (`items/cable-ties.png`)
-- Immobilizer bypass (`items/immobilizer-bypass.png`)
-- Plate changer (`items/plate-changer.png`)
-- Police scanner (`items/police-scanner.png`)
-- Relay box (`items/relay-box.png`)
-- Tracker jammer (`items/tracker-jammer.png`)
-- USB drive (`items/usb-drive.png`)
-- First aid kit (`items/first-aid-kit.png`)
-- Trauma kit (`items/trauma-kit.png`)
-- Ammo bag (`items/ammo-bag.png`)
-- Explosives bag (`items/explosives-bag.png`)
-- Freshwater lure (small) (`items/freshwater-lure-small.png`)
-- Freshwater lure (medium) (`items/freshwater-lure-medium.png`)
-- Freshwater lure (special) (`items/freshwater-lure-special.png`)
-- Saltwater lure (small) (`items/saltwater-lure-small.png`)
-- Saltwater lure (medium) (`items/saltwater-lure-medium.png`)
-- Saltwater lure (large) (`items/saltwater-lure-large.png`)
-- Adrenaline (`items/adrenaline.png`)
-- Zombix (`items/zombix.png`)
-- Veterinary Pills (`items/veterinary-pills.png`)
-- Vitality Manifestick (`items/vitality-manifestick.png`)
-- Pure Manifestick (`items/pure-manifestick.png`)
-- Energy Bar (`items/energy-bar.png`)
-- Pet Snacks x10 (`items/pet-snacks-x10.png`)
-- Driip Vape (`items/driip-vape.png`)
-- Cigarettes (`items/cigarettes.png`)
-- Macizo Cigar (`items/macizo-cigar.png`)
+- Lockpick (`items/lockpick.jpg`)
+- Crowbar (`items/crowbar.jpg`)
+- Bolt cutters (`items/bolt-cutters.jpg`)
+- Screwdriver (`items/screwdriver.jpg`)
+- Slim jim (`items/slim-jim.jpg`)
+- Snap gun (`items/snap-gun.jpg`)
+- Cut-off tool (`items/cut-off-tool.jpg`)
+- Cable ties (`items/cable-ties.jpg`)
+- Immobilizer bypass (`items/immobilizer-bypass.jpg`)
+- Plate changer (`items/plate-changer.jpg`)
+- Police scanner (`items/police-scanner.jpg`)
+- Relay box (`items/relay-box.jpg`)
+- Tracker jammer (`items/tracker-jammer.jpg`)
+- USB drive (`items/usb-drive.jpg`)
+- First aid kit (`items/first-aid-kit.jpg`)
+- Trauma kit (`items/trauma-kit.jpg`)
+- Ammo bag (`items/ammo-bag.jpg`)
+- Explosives bag (`items/explosives-bag.jpg`)
+- Freshwater lure (small) (`items/freshwater-lure-small.jpg`)
+- Freshwater lure (medium) (`items/freshwater-lure-medium.jpg`)
+- Freshwater lure (special) (`items/freshwater-lure-special.jpg`)
+- Saltwater lure (small) (`items/saltwater-lure-small.jpg`)
+- Saltwater lure (medium) (`items/saltwater-lure-medium.jpg`)
+- Saltwater lure (large) (`items/saltwater-lure-large.jpg`)
+- Adrenaline (`items/adrenaline.jpg`)
+- Zombix (`items/zombix.jpg`)
+- Veterinary Pills (`items/veterinary-pills.jpg`)
+- Vitality Manifestick (`items/vitality-manifestick.jpg`)
+- Pure Manifestick (`items/pure-manifestick.jpg`)
+- Energy Bar (`items/energy-bar.jpg`)
+- Pet Snacks x10 (`items/pet-snacks-x10.jpg`)
+- Driip Vape (`items/driip-vape.jpg`)
+- Cigarettes (`items/cigarettes.jpg`)
+- Macizo Cigar (`items/macizo-cigar.jpg`)
 
 ## Vehicles (270 of 296 spawner models)
 

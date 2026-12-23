@@ -20,6 +20,9 @@ This produces `build\cpVICE.dll` (with the list pictures embedded) and `build\cp
    - **Load** puts the trainer into the running game; **Unload** takes it out again. You can do
      this as often as you like while the game runs (for example to load a new build).
    - **Load automatically when the game starts** loads it a few seconds after the game opens.
+   - **Close this window after loading** closes the launcher once the trainer is ready.
+   - When a new version is out, **Update now and restart** downloads it, replaces both files and
+     loads the trainer again (the release zip is checked against GitHub's checksum first).
    - When it says **Ready: press F8**, the menu is available in game.
    - **Open log** / **Settings folder** open `%LOCALAPPDATA%\cpVICE`.
    To target a specific process, pass its name: `cpVICE.exe larp.exe`.
@@ -56,7 +59,7 @@ that is switched on. **Hotkeys** shows every bind you have and lets you add, cha
 Any action, toggle or option can be bound: select it and press F11, or use Hotkeys → New hotkey.
 
 Working features use only natives and engine functions verified on this build (details in `docs/features/`):
-- **Player:** god mode, no fall damage, no ragdoll, unlimited stamina, infinite breath; bullet, fire, explosion, melee and electric proofs; never wanted, clear wanted level, set wanted level; clean blood & dirt, get unstuck; heal, refill armour, infinite armour, can't be grabbed, wetness, stamina drain/regen; infinite items & consumables (Zombix, kits, lockpicks, lures...); clear leftover heat (police identification + map search circles), never identified; stats & daily activities (muscle, cardio, focus levels; complete today's workouts).
+- **Player:** god mode, infinite health, no fall damage, no ragdoll, unlimited stamina (also stops gym and activity bars from draining), infinite breath; bullet, fire, explosion, melee and electric proofs; never wanted, clear wanted level, set wanted level; clean blood & dirt, get unstuck; heal, refill armour, infinite armour, can't be grabbed, wetness, stamina drain/regen; infinite items & consumables (Zombix, kits, lockpicks, lures...); clear leftover heat (police identification + map search circles), never identified; stats & daily activities (muscle, cardio, focus levels; complete today's workouts, experimental).
 - **Money:** cash, bank, stash and total balances; add, set and transfer cash/bank/stash with preset or typed amounts (through the game's own routines, so story caps apply); unlimited bank cap; mailbox cash sweep; earnings multiplier, ATM anywhere, free shopping, sell-price multiplier, no fees, stack uncap, sell all valuables, enterprises, re-loot, rich NPC pockets; give 37 items.
 - **Weapons:** 110 weapons you can search and filter by kind; refill ammo, keep ammo full, keep grenades; damage multiplier and one-hit kills; 8 saved loadouts. Handling: no spread, no recoil, full auto, rapid fire, no sway, instant bullets, range, no falloff, no reload, instant reload, instant swap, unlimited carry, no melee flinch, accuracy, per-gun damage, tint/RGB/rainbow, flashlight, invisible weapon.
 - **Movement:** noclip with speed, super jump, air jump, walk on water surface, deep dive.
@@ -65,13 +68,13 @@ Working features use only natives and engine functions verified on this build (d
 - **Car theft:** unlock or enter the vehicle you aim at (ray + centre-line fallback), unlock or warp into the nearest one, no break-in needed, lock doors, make a vehicle yours, trackers (info, remove, auto remove), police look, primary personal vehicle, free impound reclaim.
 - **World:** set time, skip 1 hour, lock time, 25 weather types with lock, slow motion, traffic & crowd density.
 - **Progress:** banks & safe codes, jewellers, pawn shops & fences, contract cars with lock codes, lockups, labs/terminals/clues, illegal operations, activities. Each one either sets a GPS route or teleports you there.
-- **HUD:** speedometer (km/h or mph), world coordinates.
+- **HUD:** speedometer (km/h or mph), world coordinates, in-game clock (24 h / 12 h) and date with separate sizes, free position, optional backing and accent line.
 
 Every engine function is checked against the game's bytes when it is first used. If a check
 fails, the rows that need it are greyed out instead of guessing.
 
 Left out on purpose: chaos and destruction features. Many features are marked experimental: they
-follow the reference trainer's route but have not been confirmed in game yet. Each one's expected
+are built from static analysis of the game but have not been confirmed in game yet. Each one's expected
 behaviour, risk and log lines are in `docs/features/` (index: `docs/README.md`). Make a manual save before testing anything that
 changes money, items or your personal vehicle. cpVICE does not use the game's built-in cheats and
 does not touch the game's cheat or save protection.
@@ -90,20 +93,21 @@ cpVICE/
 │  ├─ data/                   location table used by Teleport and Progress
 │  └─ features/               one folder per menu tab
 │     ├─ core_features.cpp    base rows of the Vehicle, World and HUD tabs
-│     ├─ player/              player, player extras, movement
+│     ├─ shared.hpp           what one feature file offers another (activity bars, health, stats)
+│     ├─ player/              player, player extras, activity bars, stats, movement
 │     ├─ teleport/            teleports and progress locations
 │     ├─ money/               balances, payments, items, economy extras
 │     ├─ weapons/             weapons, weapon handling, combat hooks
-│     └─ vehicle/             tools, spawner, car theft, mods, mod shop
+│     ├─ vehicle/             tools, spawner, car theft, mods, mod shop
+│     └─ debug/               debug lab (discover mode, value scanner, pointer finder; debug mode only)
 ├─ injector/                  cpVICE.exe, which loads the DLL into the game
 ├─ docs/
 │  ├─ features/               per-feature notes: how it works, status, expect, risk, log lines
-│  └─ reverse-engineering/    handbook, verified natives, data tables
-├─ tools/reverse-engineering/ scripts used to map the game and the reference trainer
-├─ reference/                 reference trainer and SDK dump (read-only material)
-├─ scripts/                   build helpers (compiler setup, single-file compile check)
+│  └─ reverse-engineering/    handbook, verified natives
+├─ tools/reverse-engineering/ scripts used to map the game
+├─ scripts/                   build helpers (compiler setup, single-file compile check, icon generator)
 ├─ third_party/               Dear ImGui and MinHook
-└─ assets/                    logo, icon
+└─ assets/                    logo, icon (cpVICE.ico is drawn by scripts/make_icon.py)
    └─ images/                 list thumbnails (weapons/, items/, vehicles/) and SOURCES.md (where each came from)
 ```
 
@@ -116,7 +120,7 @@ lists each file's source and the entries that have no picture. `build.cmd` embed
 `cpVICE.dll` as a resource (`scripts\pack_images.ps1` writes `build\images.rc`: resource 1 is a
 "<id> TAB <path>" index, the pictures are 100 and up), so no images folder has to be shipped. A PNG with the
 same path in an optional `images` folder next to the DLL replaces the embedded one (no rebuild needed). A list entry names its picture with `ListEntry::image` (`ui::ImageKey("weapons", name)`
-→ `weapons/<slug>.png`; when no `.png` exists the same name with `.jpg` is used, which is how the vehicle photos are stored). Pictures are decoded from memory on a background thread (WIC). The overlay keeps up to
+→ `weapons/<slug>.png`; when no `.png` exists the same name with `.jpg` is used, which is how all the bundled pictures are stored). Pictures are decoded from memory on a background thread (WIC). The overlay keeps up to
 16 as textures and releases one only after the GPU has finished with it. A missing or broken file shows no
 picture, and the log gets one `images: ... no picture for it` line for it (the first 8 per session).
 
@@ -125,7 +129,7 @@ Two files in `%LOCALAPPDATA%\cpVICE\` show what went wrong:
 - `log.txt` lists each startup stage, such as `stage: overlay: first frame submitted to the GPU`. The last stage before a crash shows which part failed.
 - `crash.txt` lists serious exceptions with the module and offset they happened at.
 
-Settings > Debug mode shows troubleshooting rows on the main page, such as "Pause all features" (turns off everything that is on, press again to turn it back on).
+Settings > Debug mode shows troubleshooting rows on the main page, such as "Pause all features" (turns off everything that is on, press again to turn it back on), and the **Debug lab**: *Discover while I play* (one switch: records what changes around each event while you play, finds the game's own copies of values and their fixed paths), plus a memory value scanner, a pointer finder and *Who writes it?* (hardware write watch) under *Advanced tools*, all writing to `%LOCALAPPDATA%\cpVICE\capture.txt` (see `docs/features/debug_lab.md`).
 
 `debug.ini` can switch parts off to isolate a problem: `overlay`, `script`, `input` and `worldtick`. Set one to 0 and restart the game.
 

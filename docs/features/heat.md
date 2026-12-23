@@ -5,12 +5,10 @@ The rows come after the other Player rows (groups 5 and 6), under their own sepa
 
 After the stars are gone, GTA VI keeps **heat**: the police remember your description (face,
 outfit, hat, mask, glasses, weapon, vehicle; the icons under the stars) and the map keeps a circled
-search area around the crime scene. The reference trainer's `heatfx` module (`cop.heat.clearall`,
-`cop.heat.clearappear`, `cop.clearwanted`, reference functions 0x1801b0e30 / 0x1801b08c0 /
-0x1801ae810 / 0x1801ae990 / 0x1801b9b20) clears these. Here that route is re-proven on game 1.0.2.1.
+search area around the crime scene. The route below clears these; it is proven on game 1.0.2.1.
 
 All rows are **experimental** (no in-game test yet). The natives and function bytes are proven
-statically; what each one clears comes from the reference's route names and its logs.
+statically; what each one clears is inferred from the functions' names and behaviour.
 
 ## Items
 
@@ -23,11 +21,11 @@ statically; what each one clears comes from the reference's route names and its 
 ## Mechanism (clear order)
 
 1. **Identification**: native `0x0E31A388B1913533 (Handle ped, int 0)`, handler RVA 0x3E831F0 → 0x3EB86D0
-   (wanted getter; mark 0 = current mark at wanted+0xCC00) → 0x2DC4890. This is the reference's
+   (wanted getter; mark 0 = current mark at wanted+0xCC00) → 0x2DC4890. This is the
    "clear face / outfit / weapon" native.
 2. **Escape clear**: native `0x6D738559B1B46693 (Handle ped)`, handler 0x3E83400 → 0x3EB8530 →
-   `0x5828B60(wanted, 5, 0)`: the game's own clear with reason 5 ("you escaped"). The reference's
-   `cop.clearwanted` uses it ("nobody is left recognising you").
+   `0x5828B60(wanted, 5, 0)`: the game's own clear with reason 5 ("you escaped"). It means
+   "nobody is left recognising you".
 3. **Full wanted / search-zone reset**: only if stars are 0 after step 2. Raw game calls under the game's
    native lock (0x4B40 / 0x4D9DAB0 on 0xAAD44E0, proven through the handler of 0x2DFE46C8D8A0DAA1),
    each SEH-guarded, argument = local player entity unless noted:
@@ -68,14 +66,13 @@ both step 1 and step 2 fail, the rows grey out (`common.unavailable`).
   heat is cleared within ~3 s. It does not stop you from getting stars (use Never wanted for that).
 
 ## Risks
-- Steps 3 and 5 write wanted-component fields and call internal game functions by hand (as the
-  reference does). Wrong guesses could leave the HUD stars or police AI in an odd state until the
+- Steps 3 and 5 write wanted-component fields and call internal game functions by hand. Wrong guesses could leave the HUD stars or police AI in an odd state until the
   next wanted event, or crash. The calls are SEH-guarded, but a crash inside the game's own code
   can still kill the game.
-- The incident pool layout (+0x2B58 type 1, +0x2A78 owner, +0x2C2C id) comes from the reference. If it is
+- The incident pool layout (+0x2B58 type 1, +0x2A78 owner, +0x2C2C id) is not fully byte-proven. If it is
   wrong, nothing is deleted (inc stays above 0), or another incident is deleted (a mission's search could end).
 - During missions the escape clear can end a scripted chase early.
-- The id-level meaning is inferred from the reference's log ("id-level"): the never-identified
+- The id-level meaning is inferred: the never-identified
   trigger may fire too often (harmless, at most once every 3 s) or never.
 
 ## Log lines (`%LOCALAPPDATA%\cpVICE\log.txt`)

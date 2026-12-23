@@ -57,7 +57,7 @@ constexpr uint32_t kRvaKitReg = 0xA922F20, kRvaPartReg = 0xAB83EB8, kRvaData = 0
 constexpr uint32_t kRvaTextStore = 0xAB44380, kRvaTextVt = 0x61CF6B0, kRvaTextStrVt = 0x6501A20;
 constexpr int kCompMods = 0x1E;
 constexpr uint32_t kOffKit = 0x2E0, kOffFitCount = 0x304, kOffFitList = 0x308;
-// Slots the game uses for things that are not looks (the reference leaves them out too).
+// Slots the game uses for things that are not looks.
 constexpr uint32_t kSkipSlots[] = {0xBCBDA116, 0x2A1B3FE0, 0x6387AEDF, 0xA9EE2698, 0xD418625E, 0xEFB569F5};
 
 enum Kind { kLook = 0, kPerf, kPaint, kLivery, kPlate };

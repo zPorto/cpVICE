@@ -16,7 +16,7 @@
 #include <memory>
 
 #define CPV_NAME    "cpVICE"
-#define CPV_VERSION "1.0.0"
+#include "version.hpp"  // CPV_VERSION
 
 namespace cpv {
 
@@ -56,6 +56,9 @@ const std::wstring& DataDir();
 // faulting module+offset and a short stack to crash.txt. Crumb() logs a named stage once.
 void InstallCrashLog();
 void RemoveCrashLog();
+// Set while a fault-safe read/write (mem::Read/Write) runs on this thread: its access violations are
+// expected (memory freed under a scan) and the crash log does not list them.
+inline thread_local int g_probeDepth = 0;
 void Crumb(const char* stage);
 // debug.ini switches (default 1): overlay, script, input, worldtick.
 bool DebugFlag(const char* key);

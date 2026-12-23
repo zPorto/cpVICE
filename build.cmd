@@ -14,14 +14,14 @@ set MH=third_party\minhook
 set FLAGS=/nologo /c /std:c++20 /EHa /O2 /MT /W3 /utf-8 /permissive- /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_UNICODE /DIMGUI_DISABLE_DEMO_WINDOWS /Isrc /I%IM% /I%MH%\include /Fobuild\obj\
 cl %FLAGS% src\dllmain.cpp src\core\*.cpp src\game\*.cpp src\render\*.cpp src\ui\*.cpp src\features\*.cpp ^
   src\features\player\*.cpp src\features\teleport\*.cpp src\features\money\*.cpp ^
-  src\features\weapons\*.cpp src\features\vehicle\*.cpp ^
+  src\features\weapons\*.cpp src\features\vehicle\*.cpp src\features\debug\*.cpp ^
   %IM%\imgui.cpp %IM%\imgui_draw.cpp %IM%\imgui_tables.cpp %IM%\imgui_widgets.cpp ^
   %IM%\backends\imgui_impl_dx12.cpp %IM%\backends\imgui_impl_win32.cpp || exit /b 1
 cl /nologo /c /O2 /MT /W1 /I%MH%\include /I%MH%\src /Fobuild\obj\mh\ %MH%\src\buffer.c %MH%\src\hook.c %MH%\src\trampoline.c %MH%\src\hde\hde64.c || exit /b 1
 rem Menu thumbnails (assets\images) are embedded in the DLL as resources: no images folder is needed.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pack_images.ps1 || exit /b 1
 rc /nologo /c65001 /fo build\images.res build\images.rc || exit /b 1
-link /nologo /DLL /OUT:build\cpVICE.dll build\obj\*.obj build\obj\mh\*.obj build\images.res d3d12.lib dxgi.lib d3dcompiler.lib user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib dwmapi.lib || exit /b 1
+link /nologo /DLL /NOIMPLIB /NOEXP /OUT:build\cpVICE.dll build\obj\*.obj build\obj\mh\*.obj build\images.res d3d12.lib dxgi.lib d3dcompiler.lib user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib dwmapi.lib || exit /b 1
 rc /nologo /fo build\cpVICE.res injector\cpVICE.rc || exit /b 1
 cl /nologo /std:c++20 /O2 /MT /W3 /utf-8 /DUNICODE /D_UNICODE injector\main.cpp /Fobuild\injector.obj /Fe:build\cpVICE.exe /link build\cpVICE.res /SUBSYSTEM:WINDOWS /MANIFEST:EMBED user32.lib gdi32.lib || exit /b 1
 echo.

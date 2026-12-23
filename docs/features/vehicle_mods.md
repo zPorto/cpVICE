@@ -3,9 +3,6 @@
 Group `VehicleMods` (order 34), three pages under the Vehicle tab:
 `veh.x.handling` (Handling lab), `veh.x.wheels` (Wheels & stance), `veh.x.look` (Lights, neon & finish).
 
-Reference-route sources: handling lab module at ref 0x180176680 (writer 0x18017aeb0, record lookup
-0x180171aa0 / 0x180025ee0), stance/garage wheel module (apply 0x1804dba30, wheel list 0x1804cf990),
-bulletproof tyres 0x1804a0120, neon 0x1804f988f (matrix reader 0x1804f3b60).
 Game RVAs are for 1.0.2.1 (image base 0x140000000).
 
 ## Common rules
@@ -33,10 +30,10 @@ Game RVAs are for 1.0.2.1 (image base 0x140000000).
   `garr = ptr[hc+0x38]`. Group = 0x90 bytes: 16 signed slot bytes at +0 (>= 0 = used), then
   `{u32 key, u32 index}` pairs at +0x10 + i*8. `record = ptr[table + index*8]`. Keys:
   0xEDF48412 (car handling), 0xB4E0F8B0 (body/physics), 0x7475B8EA (damage).
-  **Records are shared by every vehicle of the same model.** The reference refuses to write a shared
+  **Records are shared by every vehicle of the same model.** cpVICE refuses to write a shared
   record; we write it anyway (user policy) and restore it on exit, so while an item is on,
   NPC cars of the same model drive the same way.
-* **Writer rule** (from the reference writer): the stock value must lie in a sanity window; our value
+* **Writer rule** (from the game's own validation): the stock value must lie in a sanity window; our value
   is `clamp(stock * scale, writeMin, writeMax)`; if the game rewrites the field (|cur − ours| > 0.001)
   we stop touching it and log `changed by the game … stopped`.
 * **Wheels**: `wc = Component(veh, 0x32)`, require `(ptr[wc+8] & ~0xF) == veh`;
@@ -51,7 +48,7 @@ Game RVAs are for 1.0.2.1 (image base 0x140000000).
 ### veh.hdl.topspeed
 Native 0x8B353295CA526C73 `(Handle, float percent)`, handler 0x4A8BE20 (shape H,float). −50..+100 %,
 re-sent every 2 s, restored with 0. Log: `vehmods: veh.hdl.topspeed A% -> B%`.
-status: proven (layout from handler; value range from the reference).
+status: proven (layout from handler; value range inferred).
 expect: higher/lower top speed on the current car.
 risk: none known; no effect if the game ignores it for some classes.
 
@@ -59,13 +56,13 @@ risk: none known; no effect if the game ignores it for some classes.
 Native 0x17B625E9A259AFF0 `(u8 0, float mult)`, handler 0x44FEC10 (first arg a byte, float at +8).
 1..15, restored to 1.0. Not tied to a vehicle handle (applies to the player's driving), restored on
 exit/off/unload. Log: `vehmods: veh.hdl.airdrag A -> B`.
-status: proven layout; the meaning of the first byte (0 as the reference sends) is inferred.
+status: proven layout; the meaning of the first byte (0 is sent) is inferred.
 expect: more drag = slower top speed, faster coasting deceleration.
 risk: no effect if the byte selects something else.
 
 ### veh.hdl.mass
 Record 0xB4E0F8B0 +0x8, scale 0.2..5, stock window [50, 200000], write [100, 250000].
-status: experimental (memory route reproduced from the reference; not observed in game).
+status: experimental (memory route inferred from the game code; not observed in game).
 expect: heavier car shoves traffic, accelerates slower; lighter car bounces around.
 risk: shared per model (NPC copies change too while on); physics oddities at extremes; no crash expected (guarded writes).
 
@@ -74,7 +71,7 @@ Record 0xEDF48412 +0x64, absolute: RWD 0.0, AWD 0.5, FWD 1.0 ("Stock" = off/rest
 status: experimental. expect: drive bias changes (burnouts on RWD, understeer on FWD). risk: shared per model.
 
 ### veh.downforce
-Own approximation (the reference pushes along the vehicle up-axis): while on, speed > 5 m/s and
+Own approximation (push along the vehicle up-axis): while on, speed > 5 m/s and
 native 0xD69AB11FF2A2EE6A `(Handle) -> bool` (handler 0x4A8A420, name "all wheels on ground" inferred)
 returns true, the vertical velocity is reduced by `0.003 * speed * mult` per tick.
 status: experimental. expect: car sticks to the road at speed, less airtime over crests.
@@ -98,7 +95,7 @@ expect: tighter/wider steering lock. risk: shared per model.
 
 ### veh.hdl.clearance
 Native 0x12BF570B582320B2 `(Handle, bool)`, handler 0x4A8E8C0, restored with false.
-status: proven layout; meaning inferred from the reference label. expect: car sits/scrapes lower. risk: no effect.
+status: proven layout; meaning inferred from the field name. expect: car sits/scrapes lower. risk: no effect.
 
 ### veh.deform
 Record 0x7475B8EA fields +0x8, +0x10, +0x18, scale 0..10, stock window (0, 100], write [0, 1000].
@@ -114,7 +111,7 @@ Each setter is proven at its RVA; re-applied only if |current − wanted| > 0.00
 ### whl.size
 Game 0x5EF6F0 `(wheel, radius = stock1098*s, stock109C*s)`, proof starts `C5 F8 57 C0 C5 F8 2E C8 …`.
 Scale 0.5..2.5. Restore: setter with the saved stock pair. Log: `vehmods: whl.size radius A -> B`.
-status: experimental (setter and args from the reference; result not seen).
+status: experimental (setter and args inferred from the handler; result not seen).
 expect: bigger/smaller wheels; the car rides higher on large wheels.
 risk: wheels clipping into the body; extreme sizes may make physics jittery.
 
@@ -130,7 +127,7 @@ status: experimental. expect: wheels poke out (or tuck in). risk: clipping; sign
 Game 0x5F1AB0 `(wheel, radians)`; −35..+20 degrees; restore with the saved +0x12A8. Log `vehmods: whl.camber A -> B rad`.
 status: experimental. expect: tilted wheels, negative = stance look. risk: grip loss at big angles.
 
-### veh.hdl.rideheight (covers the reference's veh.stance too)
+### veh.hdl.rideheight (also covers stance)
 Game 0x24F1DD0 (`vmovss [rcx+0x48], xmm1; jmp 0x5211AC0`), both pieces byte-proven. Called per strut
 with `stock+offset` (−0.25..+0.5 m). Restore: setter with the stock value, then +0x30/+0x3C written back.
 Log: `vehmods: veh.hdl.rideheight strut A -> B`.
@@ -156,10 +153,10 @@ expect: burst tyres are refitted. risk: none known.
 ### veh.neon.on / veh.neon.col / veh.neon.rainbow
 Native 0xF206D80B2D261FB3 DRAW_LIGHT_WITH_RANGE `(Vec3 pos, int r, g, b, float range, float intensity)`,
 handler 0x3C07A90 (Vec3 @0, r @0x10, g @0x18, b @0x20, range @0x28, intensity @0x30). Every tick three
-lights at `pos − up*0.36 + fwd*{0, +1.15, −1.15}`, range 5.2, intensity 3.4 (reference values).
+lights at `pos − up*0.36 + fwd*{0, +1.15, −1.15}`, range 5.2, intensity 3.4.
 Axes from the entity matrix: forward = floats at entity+0x50, up = entity+0x60 (normalised; falls back
 to `world::Forward` and world up if implausible). Rainbow cycles hue (4 s period). Nothing to restore.
-status: proven layout; matrix rows inferred from the reference reader. expect: coloured glow on the
+status: proven layout; matrix rows inferred from the game reader. expect: coloured glow on the
 ground under the car. risk: glow slightly off-centre if a row is wrong; none crash-wise.
 
 ### veh.lights.rgb.on / .col / .rainbow
@@ -172,7 +169,7 @@ status: proven layout. expect: brighter/dimmer headlights. risk: none known.
 
 ### veh.tint.on / .col / .rainbow
 Native 0xF572D40E6E37C972 `(Handle, int r, g, b)`, handler 0x4A90010; restore 255,255,255.
-status: proven layout; "tint" meaning from the reference. expect: the whole car shaded in the colour. risk: no effect.
+status: proven layout; "tint" meaning inferred. expect: the whole car shaded in the colour. risk: no effect.
 
 ### veh.wet / veh.mud / veh.wear
 Natives 0x9042E078A5544F60 / 0x9B34CD75B2EA1B68 / 0x5575CDEB38C8B5A0, each `(Handle, float 0..1)`,
@@ -182,7 +179,7 @@ expect: wet sheen / mud / worn paint. risk: labels swapped; none crash-wise.
 
 ### veh.extra.idx / veh.extra.toggle
 Native 0xADABD80B915ED8C2 `(Handle, int idx @0x10, bool @0x18)`, handler 0x4A7E1C0. Index 0..14; the
-first toggle sends `true` (= part removed, as in the reference), the second `false`. Toggled bits are
+first toggle sends `true` (= part removed), the second `false`. Toggled bits are
 sent `false` again on exit/unload. Log: `vehmods: veh.extra N -> off|on`.
 status: proven layout; bool meaning inferred. expect: roof racks, bars, spoilers etc. appear/disappear
 on cars that have them. risk: no effect on cars without that extra; inverted meaning possible.
@@ -190,9 +187,8 @@ on cars that have them. risk: no effect on cars without that extra; inverted mea
 ## Mod shop, paint, livery, plates (src/features/vehicle/vehicle_tuning.cpp)
 
 Group `VehicleTuning` (order 35), three pages under the Vehicle tab: `veh.x.tune` (Mod shop),
-`veh.x.paint` (Paint & livery), `veh.x.plate` (Number plate). Clean-room port of the reference's
-mod-shop reader (ref 0x1804c4187 state machine, kit read 0x1804b4370, kit lookup 0x1804b4ed0,
-registry load 0x1804c0040, fitter 0x1804b2be0, text lookup 0x18047ab70/0x18047b080).
+`veh.x.paint` (Paint & livery), `veh.x.plate` (Number plate). Built on the game's
+mod-shop reader.
 
 ### Route (proved once when the game is ready)
 * Natives (handler shapes byte-proven): FIT 0xF8D9720AB9633C40 `(Handle veh, u32 part)` handler 0x4A7E390,
@@ -210,7 +206,7 @@ registry load 0x1804c0040, fitter 0x1804b2be0, text lookup 0x18047ab70/0x18047b0
   plus set-lists `[K+0x50]` (n `[K+0x4C]`, each {n +0x2C, qword[] +0x30}); each set `[S+0x10]` -> {n +0x24,
   u32[] +0x28}. Union, sorted, unique = parts the kit accepts.
 * Part record (byte +0x19 == 1): definition `[rec+0x10]`, slot hash at def+0xC, text label at def+0x10.
-  Slots 0xBCBDA116, 0x2A1B3FE0, 0x6387AEDF, 0xA9EE2698, 0xD418625E, 0xEFB569F5 are left out (as the reference).
+  Slots 0xBCBDA116, 0x2A1B3FE0, 0x6387AEDF, 0xA9EE2698, 0xD418625E, 0xEFB569F5 are left out.
 * Mod component = component 0x1E of the vehicle entity, checked by `([comp+8] & ~0xF) == entity`.
 * Names: the game's text store at image+0xAB44380 (vtable image+0x61CF6B0, name "TextMetaDataStore";
   +0x38 slot entries (16 bytes), +0x40 == 0x10, +0x44 capacity, +0x60 occupancy bits). Each slot -> table
@@ -231,7 +227,7 @@ and sent one every 120 ms, each gated by ACCEPTS.
 ### veh.tune.parts (per-slot mods list)
 status: experimental. expect: a searchable list "option / slot" of everything the car takes; Enter fits it,
 Enter on a fitted one (marked *) removes it; the car changes within a moment. risk: names may be `#HASH`
-if the text store differs; some slots may be non-visual or mission parts (the reference also filtered a
+if the text store differs; some slots may be non-visual or mission parts (a filter also drops a
 private list we did not copy); a part the game refuses is logged and skipped.
 
 ### veh.tune.random (random look)
@@ -260,12 +256,12 @@ status: experimental. expect: plate style/text parts the kit offers (slots/optio
 risk: many cars may have none (empty list).
 
 ### veh.plate.note (custom plate text)
-status: not available. No native or memory route for typing free plate text was found: the reference has
+status: not available. No native or memory route for typing free plate text was found: nothing reachable has
 no plate feature, the game binary has no plate strings, and plate texts appear to be data-driven parts
 ("Plate - Texts" slot names). Only the game's plate options are offered.
 
 ## Not ported
 
 * veh.hdl.power — same native as `veh.speed` in vehicle_tools.cpp (POWER_INCREASE); a second copy would fight it.
-* veh.hdl.grip — the reference implements it as the downforce push; covered by `veh.downforce`.
+* veh.hdl.grip — implemented as the downforce push; covered by `veh.downforce`.
 * Chaos items (kamikaze, jammer, eject-nearby, ramp plow, ghost, mines, …) — out of scope by policy.

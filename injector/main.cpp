@@ -9,9 +9,19 @@
 //   Local\cpVICE.menu.<pid>    set by the DLL once its menu can draw ("press F8")
 //
 // The window is drawn with plain GDI in the trainer's colours (no extra libraries): a header,
-// a status card, Load / Unload, an auto-load switch and an EN | PT | ES language switch.
-// Settings live in %LOCALAPPDATA%\cpVICE\injector.ini (autoload, lang). Until a language is
-// picked here, it follows the trainer's own setting (set.lang in settings.ini).
+// a status card, Load / Unload, auto-load and close-after-loading switches and an EN | PT | ES
+// language switch. Settings live in %LOCALAPPDATA%\cpVICE\injector.ini (autoload, closeafter, lang).
+// Until a language is picked here, it follows the trainer's own setting (set.lang in settings.ini).
+//
+// Update: on start, a background thread asks GitHub for the repository's latest release
+// (api.github.com/repos/<CPV_REPO>/releases/latest, WinHTTP, 6 s timeouts, no login). When its tag is
+// newer than CPV_VERSION, a dialog offers "Update now and restart" and an "Update" pill stays in the
+// header. Updating downloads the release zip (only from github.com/<CPV_REPO>/releases/download/,
+// SHA-256 checked against the digest GitHub lists), unpacks it with Windows' own tar.exe into
+// %TEMP%\cpVICE-update, unloads the trainer if it is loaded, renames the current files to *.old
+// (allowed even while in use), moves the new ones in, restarts the launcher and loads the trainer
+// again. Any failure rolls back and opens the release page instead. *.old files are removed on the
+// next start. Check failures (offline, rate limit) are silent.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -19,18 +29,28 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <tlhelp32.h>
+#include <winhttp.h>
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <string>
+#include <thread>
+#include <atomic>
+#include <bcrypt.h>
+
+#include "../src/core/version.hpp"
 
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "msimg32.lib")
+#pragma comment(lib, "winhttp.lib")
+#pragma comment(lib, "bcrypt.lib")
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 namespace {
@@ -41,7 +61,8 @@ enum Str {
   S_G_NONE, S_G_FOUND,
   S_T_OFF, S_T_LOADING, S_T_WAIT, S_T_WAIT_LONG, S_T_READY, S_T_UNLOADING, S_T_OLD,
   S_E_DLL, S_E_OPEN, S_E_LOAD, S_E_UNLOAD, S_E_OLD,
-  S_HINT, S_COUNT
+  S_HINT, S_UPD_BTN, S_UPD_TITLE, S_UPD_ASK, S_CLOSE,
+  S_UPD_NOW, S_UPD_NOTES, S_UPD_LATER, S_U_DL, S_U_INSTALL, S_U_UNLOAD, S_U_FAIL, S_U_DONE, S_U_LOCKED, S_COUNT
 };
 const wchar_t* kText[S_COUNT][3] = {
   {L"Trainer launcher", L"Inicializador do trainer", L"Lanzador del trainer"},
@@ -67,13 +88,29 @@ const wchar_t* kText[S_COUNT][3] = {
   {L"The trainer did not unload within 20 seconds. See the log.", L"O trainer não descarregou em 20 segundos. Veja o log.", L"El trainer no se descargó en 20 segundos. Mira el registro."},
   {L"This copy is an older version without remote unload. Use Settings > Unload in its menu, or restart the game.", L"Esta cópia é uma versão antiga sem descarregamento remoto. Use Configurações > Descarregar no menu ou reinicie o jogo.", L"Esta copia es una versión antigua sin descarga remota. Usa Ajustes > Descargar en su menú o reinicia el juego."},
   {L"Log and settings are in %LOCALAPPDATA%\\cpVICE", L"Log e configurações ficam em %LOCALAPPDATA%\\cpVICE", L"Registro y ajustes están en %LOCALAPPDATA%\\cpVICE"},
+  {L"Update v%s", L"Atualizar v%s", L"Actualizar v%s"},
+  {L"cpVICE update", L"Atualização do cpVICE", L"Actualización de cpVICE"},
+  {L"A new version of cpVICE is available: v%s (you have v%s).",
+   L"Uma nova versão do cpVICE está disponível: v%s (você tem a v%s).",
+   L"Hay una nueva versión de cpVICE disponible: v%s (tienes la v%s)."},
+  {L"Close this window after loading", L"Fechar esta janela depois de carregar", L"Cerrar esta ventana después de cargar"},
+  {L"Update now and restart", L"Atualizar agora e reiniciar", L"Actualizar ahora y reiniciar"},
+  {L"What's new", L"Novidades", L"Novedades"},
+  {L"Later", L"Depois", L"Más tarde"},
+  {L"Downloading update... %d%%", L"Baixando atualização... %d%%", L"Descargando actualización... %d%%"},
+  {L"Installing update...", L"Instalando atualização...", L"Instalando actualización..."},
+  {L"Unloading the trainer to update it...", L"Descarregando o trainer para atualizar...", L"Descargando el trainer para actualizarlo..."},
+  {L"Update failed (%s). The download page was opened instead.", L"A atualização falhou (%s). A página de download foi aberta.", L"La actualización falló (%s). Se abrió la página de descarga."},
+  {L"Updated to v%s.", L"Atualizado para a v%s.", L"Actualizado a la v%s."},
+  {L"Updated to v%s. The game still has the old trainer: Unload and Load to use the new one.", L"Atualizado para a v%s. O jogo ainda está com o trainer antigo: Descarregue e Carregue para usar o novo.", L"Actualizado a la v%s. El juego aún tiene el trainer antiguo: Descarga y Carga para usar el nuevo."},
 };
 const wchar_t* kLangCode[3] = {L"EN", L"PT", L"ES"};
 int g_lang = 0;
 const wchar_t* T(Str s) { return kText[s][g_lang]; }
 
 // ---- files -----------------------------------------------------------------------------------
-std::wstring g_dataDir, g_dll, g_only, g_snapshot;  // --snapshot <file.bmp>: draw once, save, exit
+std::wstring g_dataDir, g_appDir, g_self, g_dll, g_only, g_snapshot;  // --snapshot <file.bmp>: draw once, save, exit
+HANDLE g_single = nullptr;   // single-instance mutex (released before an update restarts us)
 
 std::wstring DataDir() {
   wchar_t* p = nullptr;
@@ -94,10 +131,11 @@ int TrainerLanguage() {
   fclose(f);
   return lang;
 }
-void LoadPrefs(bool& autoload) {
+void LoadPrefs(bool& autoload, bool& closeAfter) {
   const int l = GetPrivateProfileIntW(L"injector", L"lang", -1, Ini().c_str());
   g_lang = (l >= 0 && l <= 2) ? l : TrainerLanguage();
   autoload = GetPrivateProfileIntW(L"injector", L"autoload", 0, Ini().c_str()) != 0;
+  closeAfter = GetPrivateProfileIntW(L"injector", L"closeafter", 0, Ini().c_str()) != 0;
 }
 void SavePref(const wchar_t* key, int v) {
   CreateDirectoryW(g_dataDir.c_str(), nullptr);
@@ -191,6 +229,238 @@ DWORD Inject(DWORD pid, bool& openFailed) {
   return err;
 }
 
+// ---- update ----------------------------------------------------------------------------------
+constexpr UINT WM_UPDATE = WM_APP + 1;     // posted by the checker when a newer release exists
+constexpr UINT WM_UPD_STEP = WM_APP + 2;   // download progress (repaint)
+constexpr UINT WM_UPD_DONE = WM_APP + 3;   // download finished: wParam 1 = files ready, 0 = failed
+// Written by the worker threads before they post.
+std::wstring g_newVer, g_newUrl, g_zipUrl, g_zipDigest, g_updErr;
+std::atomic<int> g_updPct{0};
+enum class Upd { None, Downloading, WaitUnload, Failed } g_upd = Upd::None;
+ULONGLONG g_updSince = 0;
+std::wstring g_note;            // green footer line ("Updated to v1.2.3")
+
+std::wstring UpdDir() {
+  wchar_t t[MAX_PATH];
+  const DWORD n = GetTempPathW(MAX_PATH, t);
+  return std::wstring(t, n) + L"cpVICE-update\\";
+}
+
+// "1.2.3" or "v1.2.3" -> {1,2,3}; anything after the numbers ("-beta") is ignored.
+void ParseVer(const std::wstring& s, int out[3]) {
+  out[0] = out[1] = out[2] = 0;
+  size_t i = (!s.empty() && (s[0] == L'v' || s[0] == L'V')) ? 1 : 0;
+  for (int k = 0; k < 3 && i < s.size() && iswdigit(s[i]); ++k) {
+    out[k] = _wtoi(s.c_str() + i);
+    while (i < s.size() && iswdigit(s[i])) ++i;
+    if (i < s.size() && s[i] == L'.') ++i;
+    else break;
+  }
+}
+bool Newer(const std::wstring& remote, const std::wstring& local) {
+  int a[3], b[3];
+  ParseVer(remote, a);
+  ParseVer(local, b);
+  for (int k = 0; k < 3; ++k) if (a[k] != b[k]) return a[k] > b[k];
+  return false;
+}
+
+// GET https://<host><path> (redirects followed); false on any failure or a body over `limit` bytes.
+bool HttpsGet(const wchar_t* host, const std::wstring& path, std::string& body, size_t limit,
+              const wchar_t* headers, std::atomic<int>* pct = nullptr) {
+  body.clear();
+  HINTERNET ses = WinHttpOpen(L"cpVICE-launcher/" TEXT(CPV_VERSION), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                              WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+  if (!ses) return false;
+  WinHttpSetTimeouts(ses, 6000, 6000, 6000, pct ? 30000 : 6000);
+  HINTERNET con = WinHttpConnect(ses, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
+  HINTERNET req = con ? WinHttpOpenRequest(con, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
+                                           WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : nullptr;
+  DWORD status = 0, len = sizeof status;
+  bool ok = false;
+  if (req && WinHttpSendRequest(req, headers, headers ? (DWORD)-1L : 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+      WinHttpReceiveResponse(req, nullptr) &&
+      WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+                          &status, &len, WINHTTP_NO_HEADER_INDEX) &&
+      status == 200) {
+    DWORD total = 0, tl = sizeof total;
+    WinHttpQueryHeaders(req, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+                        &total, &tl, WINHTTP_NO_HEADER_INDEX);
+    ok = true;
+    for (DWORD avail = 0; WinHttpQueryDataAvailable(req, &avail) && avail;) {
+      if (body.size() + avail > limit) { ok = false; break; }
+      const size_t at = body.size();
+      body.resize(at + avail);
+      DWORD got = 0;
+      if (!WinHttpReadData(req, body.data() + at, avail, &got) || !got) { body.resize(at); ok = false; break; }
+      body.resize(at + got);
+      if (pct && total) pct->store((int)std::min<uint64_t>(99, body.size() * 100ull / total));
+    }
+    if (ok && total && body.size() != total) ok = false;
+  }
+  if (req) WinHttpCloseHandle(req);
+  if (con) WinHttpCloseHandle(con);
+  WinHttpCloseHandle(ses);
+  return ok;
+}
+
+// Value of the first "key":"value" string pair at or after `from` (enough for tag_name, html_url, assets).
+std::wstring JsonString(const std::string& j, const char* key, size_t from = 0, size_t* at = nullptr) {
+  const std::string k = std::string("\"") + key + "\"";
+  size_t p = j.find(k, from);
+  if (p == std::string::npos) return L"";
+  if (at) *at = p;
+  p = j.find(':', p + k.size());
+  if (p == std::string::npos) return L"";
+  p = j.find('"', p);
+  if (p == std::string::npos) return L"";
+  const size_t e = j.find('"', p + 1);
+  if (e == std::string::npos || e - p > 400) return L"";
+  std::wstring out;
+  for (size_t i = p + 1; i < e; ++i) out += (wchar_t)(unsigned char)j[i];
+  return out;
+}
+
+// The release zip of the latest release and its "sha256:" digest, when GitHub lists one.
+void FindZip(const std::string& body) {
+  const std::wstring prefix = L"https://github.com/" TEXT(CPV_REPO) L"/releases/download/";
+  const size_t assets = body.find("\"assets\"");
+  if (assets == std::string::npos) return;
+  size_t at = 0;
+  for (size_t prev = assets;; prev = at + 1) {
+    const std::wstring url = JsonString(body, "browser_download_url", prev, &at);
+    if (url.empty()) return;
+    if (url.compare(0, prefix.size(), prefix) || url.size() < 4 || _wcsicmp(url.c_str() + url.size() - 4, L".zip")) continue;
+    g_zipUrl = url;
+    size_t d = 0;   // the digest sits inside the same asset object, before its download url
+    const std::wstring dig = JsonString(body, "digest", prev, &d);
+    if (!dig.empty() && d < at && !dig.compare(0, 7, L"sha256:")) g_zipDigest = dig.substr(7);
+    return;
+  }
+}
+
+void CheckForUpdate(HWND w) {
+  std::thread([w] {
+    std::string body;
+    if (!HttpsGet(L"api.github.com", L"/repos/" TEXT(CPV_REPO) L"/releases/latest", body, 1u << 20,
+                  L"Accept: application/vnd.github+json\r\n"))
+      return;
+    const std::wstring tag = JsonString(body, "tag_name");
+    if (tag.empty() || !Newer(tag, TEXT(CPV_VERSION))) return;
+    std::wstring url = JsonString(body, "html_url");
+    const std::wstring expect = L"https://github.com/" TEXT(CPV_REPO) L"/releases/";
+    if (url.compare(0, expect.size(), expect) != 0) url = expect + L"tag/" + tag;  // only ever open our own page
+    g_newVer = (tag[0] == L'v' || tag[0] == L'V') ? tag.substr(1) : tag;
+    g_newUrl = url;
+    FindZip(body);
+    PostMessageW(w, WM_UPDATE, 0, 0);
+  }).detach();
+}
+
+std::wstring Sha256Hex(const std::string& data) {
+  BCRYPT_ALG_HANDLE alg = nullptr;
+  BCRYPT_HASH_HANDLE h = nullptr;
+  unsigned char out[32] = {};
+  const bool ok = BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) == 0 &&
+                  BCryptCreateHash(alg, &h, nullptr, 0, nullptr, 0, 0) == 0 &&
+                  BCryptHashData(h, (PUCHAR)data.data(), (ULONG)data.size(), 0) == 0 &&
+                  BCryptFinishHash(h, out, sizeof out, 0) == 0;
+  if (h) BCryptDestroyHash(h);
+  if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+  if (!ok) return L"";
+  wchar_t hex[65] = {};
+  for (int i = 0; i < 32; ++i) swprintf_s(hex + i * 2, 3, L"%02x", out[i]);
+  return hex;
+}
+
+bool WriteAll(const std::wstring& path, const std::string& data) {
+  FILE* f = nullptr;
+  if (_wfopen_s(&f, path.c_str(), L"wb") || !f) return false;
+  const bool ok = fwrite(data.data(), 1, data.size(), f) == data.size();
+  return fclose(f) == 0 && ok;
+}
+bool LooksLikePe(const std::wstring& path) {
+  WIN32_FILE_ATTRIBUTE_DATA a{};
+  if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) || a.nFileSizeHigh || a.nFileSizeLow < 65536) return false;
+  FILE* f = nullptr;
+  char mz[2] = {};
+  if (_wfopen_s(&f, path.c_str(), L"rb") || !f) return false;
+  const bool ok = fread(mz, 1, 2, f) == 2 && mz[0] == 'M' && mz[1] == 'Z';
+  fclose(f);
+  return ok;
+}
+
+// Worker: download, check and unpack the release into UpdDir(). Posts WM_UPD_DONE.
+void DownloadUpdate(HWND w) {
+  g_upd = Upd::Downloading;
+  g_updPct = 0;
+  g_updSince = GetTickCount64();
+  const std::wstring zipUrl = g_zipUrl, digest = g_zipDigest;
+  std::thread([w, zipUrl, digest] {
+    auto fail = [w](const wchar_t* why) { g_updErr = why; PostMessageW(w, WM_UPD_DONE, 0, 0); };
+    if (zipUrl.empty()) return fail(L"no download in the release");
+    URL_COMPONENTS uc{sizeof uc};
+    wchar_t host[256] = {}, path[2048] = {};
+    uc.lpszHostName = host; uc.dwHostNameLength = 256;
+    uc.lpszUrlPath = path; uc.dwUrlPathLength = 2048;
+    if (!WinHttpCrackUrl(zipUrl.c_str(), 0, 0, &uc) || uc.nScheme != INTERNET_SCHEME_HTTPS) return fail(L"bad link");
+    std::string zip;
+    if (!HttpsGet(host, path, zip, 64u << 20, nullptr, &g_updPct)) return fail(L"download");
+    if (!digest.empty() && _wcsicmp(Sha256Hex(zip).c_str(), digest.c_str())) return fail(L"checksum");
+    g_updPct = 100;
+    PostMessageW(w, WM_UPD_STEP, 0, 0);
+    const std::wstring dir = UpdDir();
+    CreateDirectoryW(dir.c_str(), nullptr);
+    for (const wchar_t* n : {L"update.zip", L"cpVICE.dll", L"cpVICE.exe", L"README.txt"}) DeleteFileW((dir + n).c_str());
+    if (!WriteAll(dir + L"update.zip", zip)) return fail(L"temp folder");
+    // Windows 10 1803+ ships bsdtar, which reads zip files and refuses absolute or ".." paths.
+    wchar_t sys[MAX_PATH];
+    GetSystemDirectoryW(sys, MAX_PATH);
+    const std::wstring tar = std::wstring(sys) + L"\\tar.exe";
+    std::wstring cmd = L"\"" + tar + L"\" -xf \"" + dir + L"update.zip\" -C \"" + dir.substr(0, dir.size() - 1) + L"\"";
+    STARTUPINFOW si{sizeof si};
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(tar.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
+      return fail(L"unpack");
+    DWORD code = 1;
+    if (WaitForSingleObject(pi.hProcess, 60000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
+    else TerminateProcess(pi.hProcess, 1);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    DeleteFileW((dir + L"update.zip").c_str());
+    if (code || !LooksLikePe(dir + L"cpVICE.dll") || !LooksLikePe(dir + L"cpVICE.exe")) return fail(L"unpack");
+    PostMessageW(w, WM_UPD_DONE, 1, 0);
+  }).detach();
+}
+
+// Leftovers of an earlier update (cpVICE.exe.old, cpVICE.dll.old.<n>); a file still in use stays.
+void CleanupOld() {
+  WIN32_FIND_DATAW fd;
+  HANDLE f = FindFirstFileW((g_appDir + L"cpVICE.*.old*").c_str(), &fd);
+  if (f == INVALID_HANDLE_VALUE) return;
+  do DeleteFileW((g_appDir + fd.cFileName).c_str());
+  while (FindNextFileW(f, &fd));
+  FindClose(f);
+}
+
+// Moves UpdDir()\name over g_appDir\name and keeps the current file as name.old (renaming works even
+// while the file is in use). On failure everything is put back.
+bool SwapIn(const wchar_t* name, std::wstring& oldOut) {
+  const std::wstring cur = g_appDir + name, neu = UpdDir() + name;
+  oldOut.clear();
+  if (GetFileAttributesW(cur.c_str()) != INVALID_FILE_ATTRIBUTES) {
+    std::wstring old = cur + L".old";
+    DeleteFileW(old.c_str());
+    if (GetFileAttributesW(old.c_str()) != INVALID_FILE_ATTRIBUTES) old += L"." + std::to_wstring(GetTickCount64());
+    if (!MoveFileExW(cur.c_str(), old.c_str(), 0)) return false;
+    oldOut = old;
+  }
+  if (MoveFileExW(neu.c_str(), cur.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) return true;
+  if (!oldOut.empty()) MoveFileExW(oldOut.c_str(), cur.c_str(), 0);
+  oldOut.clear();
+  return false;
+}
+
 // ---- look ------------------------------------------------------------------------------------
 const COLORREF kBg = RGB(11, 11, 16), kCard = RGB(21, 21, 30), kCardEdge = RGB(38, 38, 52);
 const COLORREF kInk = RGB(240, 241, 246), kDim = RGB(148, 152, 168), kFaint = RGB(96, 98, 112);
@@ -201,13 +471,14 @@ UINT g_dpi = 96;
 int S(int v) { return MulDiv(v, (int)g_dpi, 96); }
 
 HFONT g_fTitle, g_fTitleLight, g_fBody, g_fBold, g_fSmall;
-HFONT MakeFont(int pt, int weight, const wchar_t* face = L"Segoe UI") {
-  return CreateFontW(-MulDiv(pt, (int)g_dpi, 72), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, face);
+HFONT MakeFont(int pt, int weight, const wchar_t* face = L"Segoe UI", DWORD quality = CLEARTYPE_QUALITY) {
+  return CreateFontW(-MulDiv(pt, (int)g_dpi, 72), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, quality, 0, face);
 }
 void MakeFonts() {
   for (HFONT f : {g_fTitle, g_fTitleLight, g_fBody, g_fBold, g_fSmall}) if (f) DeleteObject(f);
-  g_fTitle = MakeFont(18, FW_BLACK);
-  g_fTitleLight = MakeFont(18, FW_LIGHT);
+  // The wordmark is drawn through an alpha mask (GradientText): grey-scale anti-aliasing, not ClearType.
+  g_fTitle = MakeFont(22, FW_BLACK, L"Segoe UI", ANTIALIASED_QUALITY);
+  g_fTitleLight = MakeFont(22, FW_LIGHT, L"Segoe UI", ANTIALIASED_QUALITY);
   g_fBody = MakeFont(10, FW_NORMAL);
   g_fBold = MakeFont(10, FW_SEMIBOLD);
   g_fSmall = MakeFont(9, FW_NORMAL);
@@ -259,17 +530,91 @@ void Dot(HDC dc, int cx, int cy, int rad, COLORREF c) {
   DeleteObject(b); DeleteObject(p);
 }
 
+// Premultiplied 32-bit drawing surface for the smooth parts of the logo (glow, gradient text).
+struct Layer {
+  HDC dc = nullptr;
+  HBITMAP bmp = nullptr;
+  HGDIOBJ old = nullptr;
+  uint32_t* px = nullptr;
+  int w = 0, h = 0;
+  Layer(int cw, int ch) : w(cw), h(ch) {
+    BITMAPINFO bi{};
+    bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB};
+    dc = CreateCompatibleDC(nullptr);
+    bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void**)&px, nullptr, 0);
+    if (bmp) old = SelectObject(dc, bmp);
+  }
+  ~Layer() {
+    if (bmp) { SelectObject(dc, old); DeleteObject(bmp); }
+    DeleteDC(dc);
+  }
+  void Blend(HDC dst, int x, int y) const {
+    if (!bmp) return;
+    GdiFlush();
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    AlphaBlend(dst, x, y, w, h, dc, 0, 0, w, h, bf);
+  }
+};
+uint32_t Premul(COLORREF c, int a) {
+  return (uint32_t)a << 24 | (uint32_t)(GetRValue(c) * a / 255) << 16 | (uint32_t)(GetGValue(c) * a / 255) << 8 |
+         (uint32_t)(GetBValue(c) * a / 255);
+}
+COLORREF Lerp(COLORREF a, COLORREF b, float t) {
+  auto ch = [t](int x, int y) { return (BYTE)(x + (y - x) * t); };
+  return RGB(ch(GetRValue(a), GetRValue(b)), ch(GetGValue(a), GetGValue(b)), ch(GetBValue(a), GetBValue(b)));
+}
+// Soft radial light (pink centre fading to purple, then to nothing) behind the logo mark.
+void Glow(HDC dc, int cx, int cy, int rad, float strength) {
+  Layer l(rad * 2, rad * 2);
+  if (!l.px) return;
+  for (int y = 0; y < l.h; y++)
+    for (int x = 0; x < l.w; x++) {
+      const float dx = (x + 0.5f - rad) / rad, dy = (y + 0.5f - rad) / rad, d = std::sqrt(dx * dx + dy * dy);
+      const float f = d >= 1.f ? 0.f : (1.f - d) * (1.f - d) * strength;
+      l.px[y * l.w + x] = Premul(Lerp(kPink, kPurple, std::min(1.f, d * 1.4f)), (int)(255 * f));
+    }
+  l.Blend(dc, cx - rad, cy - rad);
+}
+// Anti-aliased text filled with a left-to-right colour gradient. Returns its width.
+int GradientText(HDC dc, const wchar_t* s, HFONT f, int x, int y, COLORREF a, COLORREF b) {
+  HDC probe = CreateCompatibleDC(nullptr);
+  HGDIOBJ of = SelectObject(probe, f);
+  SIZE sz{};
+  GetTextExtentPoint32W(probe, s, (int)wcslen(s), &sz);
+  SelectObject(probe, of);
+  DeleteDC(probe);
+  Layer l(sz.cx + 4, sz.cy);
+  if (!l.px) return sz.cx;
+  SelectObject(l.dc, f);
+  SetTextColor(l.dc, RGB(255, 255, 255));
+  SetBkMode(l.dc, TRANSPARENT);
+  TextOutW(l.dc, 0, 0, s, (int)wcslen(s));
+  GdiFlush();
+  for (int py = 0; py < l.h; py++)
+    for (int px = 0; px < l.w; px++) {
+      uint32_t& p = l.px[py * l.w + px];
+      const int cov = std::max({(int)(p & 0xFF), (int)(p >> 8 & 0xFF), (int)(p >> 16 & 0xFF)});
+      p = cov ? Premul(Lerp(a, b, (float)px / l.w), cov) : 0;
+    }
+  l.Blend(dc, x, y);
+  return sz.cx;
+}
+
 // ---- state -----------------------------------------------------------------------------------
-enum Id { ID_LOAD = 101, ID_UNLOAD, ID_AUTO, ID_LOG, ID_FOLDER, ID_LANG0, ID_LANG1, ID_LANG2, TIMER_POLL = 1 };
+enum Id { ID_LOAD = 101, ID_UNLOAD, ID_AUTO, ID_LOG, ID_FOLDER, ID_LANG0, ID_LANG1, ID_LANG2, ID_UPDATE, ID_CLOSE, TIMER_POLL = 1 };
 enum class Phase { Idle, Loading, Unloading };
 
-HWND g_wnd, g_btn[8];  // index = id - ID_LOAD
+HWND g_wnd, g_btn[10];  // index = id - ID_LOAD
 HICON g_iconBig;
 Phase g_phase = Phase::Idle;
 DWORD g_pid = 0, g_lastPid = 0;
 std::wstring g_gameName;
 bool g_loaded = false, g_auto = false, g_autoDoneForPid = false;
-ULONGLONG g_phaseSince = 0, g_loadedSince = 0, g_gameSince = 0;
+bool g_closeAfter = false;   // close the launcher once a load started here shows the menu
+bool g_closeArmed = false;   // a load was started by this launcher
+bool g_reload = false;       // --reload: restarted by an update, load the trainer again
+bool g_wasLoaded = false;    // the trainer was loaded when the update started
+ULONGLONG g_phaseSince = 0, g_loadedSince = 0, g_gameSince = 0, g_start = 0, g_readySince = 0;
 std::wstring g_error;
 std::wstring g_trainerText;
 COLORREF g_trainerDot = kGrey;
@@ -293,6 +638,7 @@ void DoLoad() {
   g_error.clear();
   g_phase = Phase::Loading;
   g_phaseSince = GetTickCount64();
+  g_closeArmed = true;
 }
 
 void DoUnload() {
@@ -302,6 +648,8 @@ void DoUnload() {
   g_phase = Phase::Unloading;
   g_phaseSince = GetTickCount64();
 }
+
+void FinishUpdate(bool reload);
 
 void Poll() {
   std::wstring name;
@@ -317,15 +665,27 @@ void Poll() {
   }
   g_loaded = g_pid && DllLoaded(g_pid);
   if (g_loaded && !g_loadedSince) g_loadedSince = now;
-  if (!g_loaded) g_loadedSince = 0;
+  if (!g_loaded) { g_loadedSince = 0; g_readySince = 0; }
 
   if (g_phase == Phase::Loading && (g_loaded || now - g_phaseSince > 15000)) g_phase = Phase::Idle;
   if (g_phase == Phase::Unloading) {
     if (!g_loaded) g_phase = Phase::Idle;
     else if (now - g_phaseSince > 20000) { g_phase = Phase::Idle; g_error = T(S_E_UNLOAD); }
   }
+  if (now - g_start < 15000) CleanupOld();   // the old launcher may still be closing
+  // An update waits for the trainer to unload, then swaps the files (after 25 s it swaps anyway).
+  if (g_upd == Upd::WaitUnload && g_phase == Phase::Idle) {
+    if (g_loaded && now - g_updSince < 25000) {
+      if (SignalUnload(g_pid)) { g_phase = Phase::Unloading; g_phaseSince = now; }
+      else { FinishUpdate(false); return; }
+    } else {
+      FinishUpdate(!g_loaded);
+      return;
+    }
+  }
   // Auto load: once per game process, after the host had a few seconds to map the title.
-  if (g_pid && !g_loaded && g_phase == Phase::Idle && !g_autoDoneForPid && g_auto && now - g_gameSince > 4000) {
+  if (g_pid && !g_loaded && g_phase == Phase::Idle && !g_autoDoneForPid && (g_auto || g_reload) && now - g_gameSince > 4000) {
+    g_reload = false;
     g_autoDoneForPid = true;
     DoLoad();
   }
@@ -334,27 +694,103 @@ void Poll() {
   if (g_phase == Phase::Loading) { g_trainerText = T(S_T_LOADING); g_trainerDot = kAmber; }
   else if (g_phase == Phase::Unloading) { g_trainerText = T(S_T_UNLOADING); g_trainerDot = kAmber; }
   else if (!g_loaded) { g_trainerText = T(S_T_OFF); g_trainerDot = kGrey; }
-  else if (MenuReady(g_pid)) { g_trainerText = T(S_T_READY); g_trainerDot = kGreen; }
+  else if (MenuReady(g_pid)) {
+    g_trainerText = T(S_T_READY);
+    g_trainerDot = kGreen;
+    // Close after loading: give the user a moment to see "Ready", then go.
+    if (!g_readySince) g_readySince = now;
+    if (g_closeAfter && g_closeArmed && g_upd == Upd::None && now - g_readySince > 1500 && g_snapshot.empty()) {
+      DestroyWindow(g_wnd);
+      return;
+    }
+  }
   else if (!CanUnload(g_pid)) { g_trainerText = T(S_T_OLD); g_trainerDot = kAmber; }
   else if (now - g_loadedSince > 45000) { g_trainerText = T(S_T_WAIT_LONG); g_trainerDot = kRed; }
   else { g_trainerText = T(S_T_WAIT); g_trainerDot = kAmber; }
 
-  EnableWindow(g_btn[ID_LOAD - ID_LOAD], g_pid && !g_loaded && g_phase == Phase::Idle);
-  EnableWindow(g_btn[ID_UNLOAD - ID_LOAD], g_pid && g_loaded && g_phase == Phase::Idle);
+  const bool updating = g_upd == Upd::Downloading || g_upd == Upd::WaitUnload;
+  EnableWindow(g_btn[ID_LOAD - ID_LOAD], g_pid && !g_loaded && g_phase == Phase::Idle && !updating);
+  EnableWindow(g_btn[ID_UNLOAD - ID_LOAD], g_pid && g_loaded && g_phase == Phase::Idle && !updating);
+  EnableWindow(g_btn[ID_UPDATE - ID_LOAD], !updating);
   InvalidateRect(g_wnd, nullptr, FALSE);
   for (HWND b : g_btn) if (b) InvalidateRect(b, nullptr, FALSE);
 }
 
 void OpenPath(const std::wstring& p) { ShellExecuteW(g_wnd, L"open", p.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
 
+void UpdateFailed(const std::wstring& why) {
+  g_upd = Upd::Failed;
+  g_error = Fmt(T(S_U_FAIL), why.c_str());
+  if (!g_newUrl.empty()) OpenPath(g_newUrl);
+}
+
+// The new files are unpacked; the trainer is unloaded (reload = load it again after the restart) or
+// could not be (the game keeps the old copy in memory until it is loaded again). Swap the files in
+// and start the new launcher.
+void FinishUpdate(bool reload) {
+  std::wstring oldDll, oldExe;
+  if (!SwapIn(L"cpVICE.dll", oldDll)) return UpdateFailed(L"cpVICE.dll in use");
+  if (!SwapIn(L"cpVICE.exe", oldExe)) {
+    MoveFileExW((g_appDir + L"cpVICE.dll").c_str(), (UpdDir() + L"cpVICE.dll").c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED);
+    if (!oldDll.empty()) MoveFileExW(oldDll.c_str(), (g_appDir + L"cpVICE.dll").c_str(), 0);
+    return UpdateFailed(L"cpVICE.exe");
+  }
+  if (GetFileAttributesW((g_appDir + L"README.txt").c_str()) != INVALID_FILE_ATTRIBUTES)
+    CopyFileW((UpdDir() + L"README.txt").c_str(), (g_appDir + L"README.txt").c_str(), FALSE);
+  g_upd = Upd::None;
+  if (g_single) { CloseHandle(g_single); g_single = nullptr; }   // let the new launcher start
+  std::wstring cmd = L"\"" + g_self + L"\" --updated";
+  if (!reload) cmd += L" --stale";
+  else if (g_wasLoaded) cmd += L" --reload";
+  if (!g_only.empty()) cmd += L" \"" + g_only + L"\"";
+  STARTUPINFOW si{sizeof si};
+  PROCESS_INFORMATION pi{};
+  if (CreateProcessW(g_self.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, g_appDir.c_str(), &si, &pi)) {
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    DestroyWindow(g_wnd);
+    return;
+  }
+  g_note = Fmt(T(S_U_DONE), g_newVer.c_str());   // files are in place: the next start runs the new launcher
+}
+
+void StartUpdate() {
+  if (g_upd == Upd::Downloading || g_upd == Upd::WaitUnload) return;
+  g_error.clear();
+  g_wasLoaded = g_loaded;
+  DownloadUpdate(g_wnd);
+  Poll();
+}
+
+// "Update now and restart" / "What's new" / "Later".
+void AskUpdate(HWND w) {
+  const std::wstring msg = Fmt(T(S_UPD_ASK), g_newVer.c_str(), TEXT(CPV_VERSION));
+  const TASKDIALOG_BUTTON buttons[] = {{1001, T(S_UPD_NOW)}, {1002, T(S_UPD_NOTES)}, {IDCANCEL, T(S_UPD_LATER)}};
+  const bool canInstall = !g_zipUrl.empty();   // no zip in the release: only the page can help
+  TASKDIALOGCONFIG c{sizeof c};
+  c.hwndParent = w;
+  c.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW | TDF_ALLOW_DIALOG_CANCELLATION;
+  c.pszWindowTitle = T(S_UPD_TITLE);
+  c.pszMainIcon = TD_INFORMATION_ICON;
+  c.pszMainInstruction = msg.c_str();
+  c.pButtons = canInstall ? buttons : buttons + 1;
+  c.cButtons = canInstall ? 3 : 2;
+  c.nDefaultButton = canInstall ? 1001 : 1002;
+  int pressed = 0;
+  if (FAILED(TaskDialogIndirect(&c, &pressed, nullptr, nullptr))) pressed = 1002;
+  if (pressed == 1001) StartUpdate();
+  else if (pressed == 1002) OpenPath(g_newUrl);
+}
+
 // ---- layout (96-dpi units, scaled by S()) ----------------------------------------------------
-constexpr int kW = 520, kH = 360;
+constexpr int kW = 520, kH = 392;
 struct Box { int id, x, y, w, h; };
 const Box kBoxes[] = {
   {ID_LOAD, 24, 196, 228, 44}, {ID_UNLOAD, 268, 196, 228, 44},
-  {ID_AUTO, 24, 254, 472, 30},
-  {ID_LOG, 24, 296, 110, 26}, {ID_FOLDER, 140, 296, 150, 26},
+  {ID_AUTO, 24, 252, 472, 30}, {ID_CLOSE, 24, 284, 472, 30},
+  {ID_LOG, 24, 326, 110, 26}, {ID_FOLDER, 140, 326, 150, 26},
   {ID_LANG0, 380, 26, 38, 26}, {ID_LANG1, 419, 26, 38, 26}, {ID_LANG2, 458, 26, 38, 26},
+  {ID_UPDATE, 254, 26, 118, 26},  // hidden until a newer release is found
 };
 
 void PaintWindow(HDC dc, RECT rc) {
@@ -364,14 +800,13 @@ void PaintWindow(HDC dc, RECT rc) {
   // accent stripe along the top
   Gradient(dc, {0, 0, rc.right, S(3)}, 0);
 
-  // header: icon, "cp" + "VICE", subtitle
-  if (g_iconBig) DrawIconEx(dc, S(24), S(20), g_iconBig, S(40), S(40), 0, nullptr, DI_NORMAL);
-  SelectObject(dc, g_fTitleLight);
-  SIZE cp{};
-  GetTextExtentPoint32W(dc, L"cp", 2, &cp);
-  Text(dc, L"cp", {S(76), S(16), S(76) + cp.cx + S(2), S(50)}, g_fTitleLight, kPink, DT_LEFT | DT_SINGLELINE);
-  Text(dc, L"VICE", {S(76) + cp.cx + S(1), S(16), S(260), S(50)}, g_fTitle, kInk, DT_LEFT | DT_SINGLELINE);
-  Text(dc, T(S_SUB), {S(77), S(46), S(360), S(66)}, g_fSmall, kDim, DT_LEFT | DT_SINGLELINE);
+  // header: the sunset mark (same image as the .exe icon) on a soft glow, then the wordmark:
+  // "cp" in the pink -> purple gradient, "VICE" in white, subtitle under it.
+  Glow(dc, S(49), S(43), S(50), 0.8f);
+  if (g_iconBig) DrawIconEx(dc, S(25), S(19), g_iconBig, S(48), S(48), 0, nullptr, DI_NORMAL);
+  const int cpW = GradientText(dc, L"cp", g_fTitleLight, S(86), S(12), RGB(255, 92, 150), RGB(176, 120, 255));
+  GradientText(dc, L"VICE", g_fTitle, S(86) + cpW + S(2), S(12), RGB(255, 255, 255), RGB(236, 230, 255));
+  Text(dc, T(S_SUB), {S(88), S(50), S(370), S(70)}, g_fSmall, kDim, DT_LEFT | DT_SINGLELINE);
 
   // status card
   RECT card{S(24), S(82), S(496), S(180)};
@@ -387,10 +822,14 @@ void PaintWindow(HDC dc, RECT rc) {
   Text(dc, g_trainerText, {S(142), S(131), S(484), S(172)}, g_fBody, g_trainerDot == kGrey ? kInk : g_trainerDot,
        DT_LEFT | DT_WORDBREAK);
 
-  // footer message: error in red, otherwise the data folder hint
-  const bool err = !g_error.empty();
-  Text(dc, err ? g_error : std::wstring(T(S_HINT)), {S(24), S(328), S(496), S(356)}, g_fSmall, err ? kRed : kFaint,
-       DT_LEFT | DT_WORDBREAK);
+  // footer message: error in red, update progress / result in green, otherwise the data folder hint
+  std::wstring foot = T(S_HINT);
+  COLORREF fc = kFaint;
+  if (!g_error.empty()) { foot = g_error; fc = kRed; }
+  else if (g_upd == Upd::Downloading) { foot = g_updPct >= 100 ? std::wstring(T(S_U_INSTALL)) : Fmt(T(S_U_DL), g_updPct.load()); fc = kGreen; }
+  else if (g_upd == Upd::WaitUnload) { foot = T(S_U_UNLOAD); fc = kGreen; }
+  else if (!g_note.empty()) { foot = g_note; fc = kGreen; }
+  Text(dc, foot, {S(24), S(360), S(496), S(388)}, g_fSmall, fc, DT_LEFT | DT_WORDBREAK);
 }
 
 void PaintButton(const DRAWITEMSTRUCT& d) {
@@ -399,7 +838,7 @@ void PaintButton(const DRAWITEMSTRUCT& d) {
   const int id = (int)d.CtlID;
   const bool disabled = d.itemState & ODS_DISABLED, pressed = d.itemState & ODS_SELECTED;
   const bool hot = d.hwndItem == g_hot && !disabled, focus = d.itemState & ODS_FOCUS;
-  HBRUSH bg = CreateSolidBrush(id == ID_AUTO || id == ID_LOG || id == ID_FOLDER ? kBg : kBg);
+  HBRUSH bg = CreateSolidBrush(kBg);
   FillRect(dc, &r, bg);
   DeleteObject(bg);
   RECT in = r;
@@ -423,14 +862,15 @@ void PaintButton(const DRAWITEMSTRUCT& d) {
     if (focus && !disabled) { RECT f = in; InflateRect(&f, -S(4), -S(4)); Outline(dc, f, RGB(255, 255, 255), S(9)); }
     return;
   }
-  if (id == ID_AUTO) {  // switch + label
+  if (id == ID_AUTO || id == ID_CLOSE) {  // switch + label
+    const bool on = id == ID_AUTO ? g_auto : g_closeAfter;
     const int sw = S(40), sh = S(22), sy = in.top + (in.bottom - in.top - sh) / 2;
     RECT track{in.left, sy, in.left + sw, sy + sh};
-    if (g_auto) Gradient(dc, track, sh); else Fill(dc, track, RGB(44, 44, 58), sh);
-    const int knob = sh - S(6), kx = g_auto ? track.right - S(3) - knob : track.left + S(3);
+    if (on) Gradient(dc, track, sh); else Fill(dc, track, RGB(44, 44, 58), sh);
+    const int knob = sh - S(6), kx = on ? track.right - S(3) - knob : track.left + S(3);
     Dot(dc, kx + knob / 2, sy + sh / 2, knob / 2, RGB(250, 250, 252));
     RECT t{in.left + sw + S(12), in.top, in.right, in.bottom};
-    Text(dc, T(S_AUTO), t, g_fBody, hot ? kInk : RGB(214, 216, 226), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    Text(dc, T(id == ID_AUTO ? S_AUTO : S_CLOSE), t, g_fBody, hot ? kInk : RGB(214, 216, 226), DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     if (focus) { RECT f = track; InflateRect(&f, S(2), S(2)); Outline(dc, f, kInk, sh + S(4)); }
     return;
   }
@@ -439,6 +879,12 @@ void PaintButton(const DRAWITEMSTRUCT& d) {
     Fill(dc, in, hot ? RGB(30, 30, 40) : kBg, S(8));
     Outline(dc, in, hot ? kPurple : kCardEdge, S(8));
     Text(dc, label, in, g_fSmall, hot ? kInk : kDim, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    return;
+  }
+  if (id == ID_UPDATE) {  // "Update v1.2.3" pill
+    Gradient(dc, in, S(13), hot ? 1.f : 0.85f, kGreen, RGB(40, 170, 220));
+    Text(dc, Fmt(T(S_UPD_BTN), g_newVer.c_str()), in, g_fBold, RGB(255, 255, 255), DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    if (focus) { RECT f = in; InflateRect(&f, -S(3), -S(3)); Outline(dc, f, RGB(255, 255, 255), S(10)); }
     return;
   }
   // language switch: EN | PT | ES
@@ -476,13 +922,15 @@ void Build(HWND w) {
   g_dpi = GetDpiForWindow(w);
   MakeFonts();
   for (const Box& b : kBoxes) {
-    HWND h = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+    const DWORD vis = b.id == ID_UPDATE ? 0 : WS_VISIBLE;
+    HWND h = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | vis | WS_TABSTOP | BS_OWNERDRAW,
                              S(b.x), S(b.y), S(b.w), S(b.h), w, (HMENU)(INT_PTR)b.id, GetModuleHandleW(nullptr), nullptr);
     SetWindowSubclass(h, ButtonProc, 1, 0);
     g_btn[b.id - ID_LOAD] = h;
   }
   Poll();
   SetTimer(w, TIMER_POLL, 500, nullptr);
+  if (g_snapshot.empty()) CheckForUpdate(w);
 }
 
 void Relayout(HWND w) {
@@ -514,13 +962,26 @@ LRESULT CALLBACK WndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
       return 0;
     }
     case WM_DRAWITEM: PaintButton(*(const DRAWITEMSTRUCT*)lp); return TRUE;
+    case WM_UPDATE:
+      ShowWindow(g_btn[ID_UPDATE - ID_LOAD], SW_SHOW);
+      AskUpdate(w);
+      return 0;
+    case WM_UPD_STEP: InvalidateRect(w, nullptr, FALSE); return 0;
+    case WM_UPD_DONE:
+      if (!wp) { UpdateFailed(g_updErr); Poll(); return 0; }
+      g_upd = Upd::WaitUnload;   // Poll unloads the trainer if needed, then swaps the files
+      g_updSince = GetTickCount64();
+      Poll();
+      return 0;
     case WM_COMMAND:
       switch (LOWORD(wp)) {
         case ID_LOAD: DoLoad(); break;
         case ID_UNLOAD: DoUnload(); break;
         case ID_AUTO: g_auto = !g_auto; SavePref(L"autoload", g_auto ? 1 : 0); break;
+        case ID_CLOSE: g_closeAfter = !g_closeAfter; SavePref(L"closeafter", g_closeAfter ? 1 : 0); break;
         case ID_LOG: OpenPath(g_dataDir + L"log.txt"); break;
         case ID_FOLDER: CreateDirectoryW(g_dataDir.c_str(), nullptr); OpenPath(g_dataDir); break;
+        case ID_UPDATE: if (!g_newUrl.empty()) AskUpdate(w); break;
         case ID_LANG0: case ID_LANG1: case ID_LANG2:
           g_lang = LOWORD(wp) - ID_LANG0;
           SavePref(L"lang", g_lang);
@@ -548,23 +1009,38 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
     for (int i = 1; i < argc; i++) {
       if (!wcscmp(argv[i], L"--snapshot") && i + 1 < argc) g_snapshot = argv[++i];
+      else if (!wcscmp(argv[i], L"--updated")) { if (g_note.empty()) g_note = L"ok"; }   // texts set once the language is known
+      else if (!wcscmp(argv[i], L"--stale")) g_note = L"stale";
+      else if (!wcscmp(argv[i], L"--reload")) g_reload = true;
       else g_only = argv[i];
     }
     LocalFree(argv);
   }
   // Only one launcher at a time: bring the existing one forward instead.
-  HANDLE single = g_snapshot.empty() ? CreateMutexW(nullptr, TRUE, L"Local\\cpVICE.launcher") : nullptr;
-  if (single && GetLastError() == ERROR_ALREADY_EXISTS) {
+  // After an update the old launcher may still be closing: wait for it briefly.
+  HANDLE single = nullptr;
+  DWORD singleErr = 0;
+  for (int i = 0; g_snapshot.empty() && i < (g_note.empty() ? 1 : 30); ++i) {
+    if (single) { CloseHandle(single); Sleep(100); }
+    single = CreateMutexW(nullptr, TRUE, L"Local\\cpVICE.launcher");
+    singleErr = GetLastError();
+    if (!single || singleErr != ERROR_ALREADY_EXISTS) break;
+  }
+  g_single = single;
+  if (single && singleErr == ERROR_ALREADY_EXISTS) {
     if (HWND other = FindWindowW(L"cpVICE_launcher", nullptr)) { ShowWindow(other, SW_RESTORE); SetForegroundWindow(other); }
     return 0;
   }
 
   wchar_t self[MAX_PATH];
   GetModuleFileNameW(nullptr, self, MAX_PATH);
-  g_dll = self;
-  g_dll = g_dll.substr(0, g_dll.find_last_of(L'\\') + 1) + L"cpVICE.dll";
+  g_self = self;
+  g_appDir = g_self.substr(0, g_self.find_last_of(L'\\') + 1);
+  g_dll = g_appDir + L"cpVICE.dll";
   g_dataDir = DataDir();
-  LoadPrefs(g_auto);
+  g_start = GetTickCount64();
+  LoadPrefs(g_auto, g_closeAfter);
+  if (!g_note.empty()) g_note = Fmt(T(g_note == L"stale" ? S_U_LOCKED : S_U_DONE), TEXT(CPV_VERSION));
 
   const UINT dpi = GetDpiForSystem();
   g_iconBig = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, MulDiv(48, dpi, 96), MulDiv(48, dpi, 96), 0);
@@ -617,7 +1093,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     TranslateMessage(&msg);
     DispatchMessageW(&msg);
   }
-  if (single) CloseHandle(single);
+  if (g_single) CloseHandle(g_single);
   CoUninitialize();
   return 0;
 }

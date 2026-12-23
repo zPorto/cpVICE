@@ -91,7 +91,7 @@ void Tick() {
     return;
   }
   S.fails = 0;
-  // Same sanity limits as the reference: a real tank, and a level inside it.
+  // Same sanity limits: a real tank, and a level inside it.
   if (!Finite(level) || !Finite(cap) || cap <= 0.5f || cap >= 100000.f) {
     if (!S.loggedNoTank) { Log("vehfuel: no fuel tank on this vehicle (capacity %.2f)", cap); S.loggedNoTank = true; }
     return;

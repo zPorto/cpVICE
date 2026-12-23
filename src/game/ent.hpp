@@ -1,8 +1,8 @@
 #pragma once
 // cpVICE - engine entities, components and proven game functions.
 //
-// GTA VI keeps game objects in an entity-component store. Mapped on 1.0.2.1 from the reference
-// trainer (fns 0x180161980, 0x180160B10, 0x18015FCB0) and checked against the game binary:
+// GTA VI keeps game objects in an entity-component store. Mapped on 1.0.2.1 and checked against the
+// game binary:
 //  * The local player entity pointer lives at image+0xAB56E38 (qword, ~1,800 game reads).
 //  * An entity's 32-bit id is at entity+0x9C: kind = (id >> 17) & 0x1F, slot = id & 0x1FFFF
 //    (0x1FFFF = none). Kind 3 is the player.
@@ -26,8 +26,11 @@ constexpr int kKindPlayer = 3;
 
 uintptr_t LocalPlayer();                          // local player entity, 0 while loading
 uintptr_t Component(uintptr_t e, int component);  // 0 if the entity has none
+// Same, also giving the component's size (its array stride). Count(): component types of e's kind.
+uintptr_t Component(uintptr_t e, int component, uint32_t* size);
+int ComponentCount(uintptr_t e);
 
-// Component indices on the player entity, as used by the reference.
+// Component indices on the player entity.
 namespace C {
 constexpr int Inventory = 0x26;   // +0x18 -> item store (money, items, ammo)
 }

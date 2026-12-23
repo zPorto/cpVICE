@@ -56,6 +56,7 @@ const char* kIcoActive = "\xEE\xA5\x85";    // U+E945 LightningBolt
 const char* kIcoMoney = "\xEE\xA3\x87";     // U+E8C7 PaymentCard
 const char* kIcoWeapon = "\xEE\x9F\x88";    // U+E7C8 Record (target dot)
 const char* kIcoMove = "\xEE\xA0\x85";      // U+E805 Walk
+const char* kIcoDebug = "\xEE\xAF\xA8";     // U+EBE8 Bug
 
 // ---- navigation state --------------------------------------------------------------------
 struct NavFrame {
@@ -307,6 +308,7 @@ void LoadFile() {
 // ---- views -----------------------------------------------------------------------------------
 void CollectAll(Page* p, const std::string& crumb, std::vector<std::pair<Item*, std::string>>& out) {
   for (auto& it : p->items) {
+    if (it->kind == Item::Kind::Page && Hidden(it.get())) continue;   // e.g. the debug lab outside debug mode
     if (it->kind == Item::Kind::Separator || it->kind == Item::Kind::Info) continue;
     out.emplace_back(it.get(), crumb);
     if (it->kind == Item::Kind::Page && it->sub) {
@@ -1141,6 +1143,7 @@ bool WriteText(const wchar_t* fileName, const std::string& text) {
 
 // ---- internal API ------------------------------------------------------------------------------
 Config& Cfg() { return g_cfg; }
+bool DebugMode() { return g_cfg.debug; }
 Fonts& F() { return g_fonts; }
 bool UnloadRequested() { return g_unload; }
 void RequestUnload() { g_unload = true; }
@@ -1191,6 +1194,7 @@ void Init() {
       .Hidden([] { return !g_cfg.debug; })
       .NoSave()
       .NoBind();
+  Tab("debug");   // debug lab (features/debug/lab.cpp), shown only in debug mode
   root.Separator("ui.sep.play");
   Tab("player");
   Tab("money");
@@ -1212,7 +1216,9 @@ void Init() {
     const std::string& t = it->sub->id;
     it->icon = t == "player" ? kIcoPlayer : t == "teleport" ? kIcoTeleport : t == "vehicle" ? kIcoVehicle : t == "world" ? kIcoWorld
              : t == "progress" ? kIcoProgress : t == "hud" ? kIcoHud : t == "settings" ? kIcoSettings
-             : t == "money" ? kIcoMoney : t == "weapon" ? kIcoWeapon : t == "move" ? kIcoMove : nullptr;
+             : t == "money" ? kIcoMoney : t == "weapon" ? kIcoWeapon : t == "move" ? kIcoMove
+             : t == "debug" ? kIcoDebug : nullptr;
+    if (t == "debug") it->Hidden([] { return !g_cfg.debug; });
   }
 
   // Hotkey manager items live on a detached page (shown by the BINDS view).
@@ -1263,6 +1269,7 @@ void Init() {
   // Debug mode only shows troubleshooting rows; turning it off resumes anything still paused.
   s.Toggle("set.debug", &g_cfg.debug).NoBind().OnChange([] {
     if (!g_cfg.debug && !g_paused.empty()) TogglePauseAll();
+    g_searchPool.clear();   // debug lab rows join / leave the search
   });
   s.Action("set.save", [] { Save(); PushToast(i18n::T("set.saved"), 1); }).NoBind();
   s.Action("set.unload", [] { RequestUnload(); }).Confirm().NoBind();

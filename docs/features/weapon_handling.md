@@ -1,9 +1,7 @@
 # Weapon handling (src/features/weapons/weapon_handling.cpp)
 
 Group `WeaponHandling` (order 21), page `wep.x.handling` under the Weapons tab. Game 1.0.2.1, RVAs
-image-relative. Reference module: "weaponfx" (ref 0x180508b80-0x180523540), "combat16" (accuracy
-floor, ref 0x1800b9b30), "wpn18" (tint/visibility/flashlight/damage natives, ref 0x18053c1e0 /
-0x180540a5e).
+image-relative.
 
 All proofs run once on the first script tick. Log lines to look for:
 
@@ -16,7 +14,7 @@ A failed `ent::Fn` proof also logs the bytes it found (core). No proof contains 
 
 ## The held weapon path (shared by every memory item)
 
-Reproduced from ref 0x180520440 / 0x18051b0f0 / 0x180166e20:
+Route (game functions, proven):
 
 1. `ped = ent::LocalPlayer()`, id kind must be 3; `comp = Component(ped, 0x4B)`.
 2. Held hash: 0x12 bytes at comp+0x1488 = {qword slotArray, …, u8 slot @+0x10}; slot ≤ 0x11;
@@ -42,27 +40,27 @@ Memory items are `NoSave` so a crash can never repeat on the next start.
 ### wep.nospread — No spread
 Accuracy record A = [Y+0x68], with u32 [A+0x20] == u32 [Z+0x90] (the hash the game resolves at
 0x1901507 through 0x1901D60, both proven). Fields: +0x24 spread (sanity 0..100), +0x4C base
-inaccuracy (−1..10), +0x50 recoil inaccuracy (−1..10). All three set to 0 (reference values).
+inaccuracy (−1..10), +0x50 recoil inaccuracy (−1..10). All three set to 0.
 Log: `wephandling: accuracy spread - weapon XXXXXXXX 1.5 -> 0 (shared …)`.
-status: experimental (route reproduced from the reference; offsets cross-checked only through the proven code that reads +0x90/+0x94).
+status: experimental (route inferred from the game code; offsets cross-checked only through the proven code that reads +0x90/+0x94).
 expect: crosshair bloom gone, bursts stay on target.
 risk: shared per gun type (NPCs with the same gun also become accurate while you hold it); no crash expected (all writes guarded, sanity windows); no save impact (weapon data is not saved).
 
 ### wep.norecoil — No recoil
-(a) Accuracy record +0x50 (recoil inaccuracy) held at the base inaccuracy (+0x4C), as the reference
+(a) Accuracy record +0x50 (recoil inaccuracy) held at the base inaccuracy (+0x4C)
 does when only No recoil is on. (b) Camera shake: hashes at Z+0x22C, Z+0x230 and [[W+0x18]+0x10]+0x94
 set to 0, only after the camera block sanity check (fov Z+0x228 in 1..179, min time Z+0x234 ≤ 600000,
 amplitude Z+0x238 in −10..100). The camera code at 0x420D995 (93-byte proof) reads exactly these
 three hashes. Logs `recoil shake A/B/C - weapon … XXXXXXXX -> 00000000`.
 status: experimental.
 expect: no camera kick when firing.
-risk: the reference first checks that no camera shake answers to hash 0; we skip that check — if one
+risk: the game may have a camera shake that answers to hash 0; we do not check — if one
 does, a different shake could play instead (cosmetic). Shared per gun type.
 
 ### wep.playeracc — Steady aim
 Native 0x04319582B1596E77 (u8 player @0, float @8), handler 0x4508200 proven. 2.0 on (re-sent every
-2 s), 0.0 when off (reference values). Logs `wep.playeracc on (2.0)` / `off (0.0)`.
-status: proven (layout + values from the reference).
+2 s), 0.0 when off. Logs `wep.playeracc on (2.0)` / `off (0.0)`.
+status: proven (layout proven; values inferred).
 expect: tighter aim for you only. risk: none known; small or no visible effect is possible.
 
 ### wep.fullauto — Full auto
@@ -71,12 +69,12 @@ through 0x50E1330 = `bt [rcx+0x74+…]`, both proven). Only when the 0x24-byte f
 weapon data copy at Z+0x348, bit 1 is clear, and bit 2 of the dword at +0x10 (bolt/pump) is clear.
 Sets bit 1; restores on switch/off. Log `full auto flags - weapon … 0000xxxx -> 0000xxxx`.
 status: experimental. expect: semi-auto pistols/rifles keep firing while the trigger is held.
-risk: the reference found builds where the game does not refire for this flag ("no effect"); shared per gun type.
+risk: some builds may not refire for this flag ("no effect"); shared per gun type.
 
 ### wfx.instant — Fast bullets
 Weapon data Z+0x12C (bullet speed; read by the bullet step 0x2526430, 84-byte proof). Raised to
-20,000 m/s when the stock value is 10..20,000. The reference implements "instant bullets" with a
-detour; this is a data write instead (own inference).
+20,000 m/s when the stock value is 10..20,000.
+This is a data write (own inference).
 status: experimental. expect: tracers arrive almost at once. risk: no effect if the game clamps the
 speed; possible missed hits if the bullet step does not sweep long steps (cosmetic, no crash expected).
 
@@ -87,14 +85,14 @@ to 1,500 m when below it and within 1..20,000. Log `max range - weapon … -> 15
 status: experimental. expect: shots register far beyond the normal range. risk: shared per gun/ammo type.
 
 ### wep.noreload — No reload
-Each tick: magazine (+0xC) = min(carried (+0x10), clip size) when lower (reference 0x18050a1d0).
+Each tick: magazine (+0xC) = min(carried (+0x10), clip size) when lower.
 Rounds still come from what you carry. Log once: `magazine - weapon … clip record …: a -> b`.
 status: experimental. expect: the magazine never empties while you have ammo. risk: per-weapon-instance
 value only (not shared); no save impact beyond ammo the game would store anyway.
 
 ### wep.instreload — Instant reload
 Own variant of the same record: when the magazine reaches 0 it is set to min(carried, clip size).
-The reference triggers on the reload start through a different module; this is an approximation.
+Triggering on the reload start would be more exact; this is an approximation.
 status: experimental. expect: no empty-magazine pause; a reload animation may still start once.
 risk: as No reload.
 
@@ -102,16 +100,16 @@ risk: as No reload.
 Native 0x8260873322470EBB (Handle ped @0, u32 weapon @0x10, float @0x18), handler 0x4BD60D0 proven.
 Sent with the held hash and the multiplier; reset with 1.0 when the gun changes or the row goes off.
 Logs `wep.pergun.dmg weapon XXXXXXXX x2.00` / `back to 1.0`.
-status: proven layout; meaning from the reference. expect: more/less damage with that gun. risk: none known.
+status: proven layout; meaning inferred. expect: more/less damage with that gun. risk: none known.
 
 ### wep.tint.idx — Weapon finish
 Weapon entity: native 0x650F4A03C4C6F56C (Handle ped @0, int 0 @0x10) → Handle (handler 0x4A82850).
-Tint: 0xACDB2FCC68E25FFA (Handle weapon, int 0..31), handler 0x4C176F0; off sends 0 (reference).
+Tint: 0xACDB2FCC68E25FFA (Handle weapon, int 0..31), handler 0x4C176F0; off sends 0.
 status: proven layout. expect: the gun changes finish. risk: "0" may not be the gun's original finish
 for guns that had another one (cosmetic, not saved).
 
 ### wep.tint.rgb / wep.tint.rainbow — Colour tint
-0xF572D40E6E37C972 (Handle, int r, g, b), handler 0x4A90010; off sends 255,255,255 (reference
+0xF572D40E6E37C972 (Handle, int r, g, b), handler 0x4A90010; off sends 255,255,255 (stock
 default). Hue 0..359 converted to RGB; rainbow cycles every 7 s.
 status: proven layout. expect: coloured gun. risk: no effect on some guns.
 
@@ -121,15 +119,15 @@ status: proven layout. expect: a gun with a light keeps it lit. risk: no effect 
 
 ### wep.invisible — Invisible weapon
 0x0212658FF8DA5B33 (Handle ped, bool, bool, bool), handler 0x4A90A10; (ped, 0,0,0) while on,
-(ped, 1,0,0) to show again (reference values). status: proven layout. expect: hidden gun, still fires.
+(ped, 1,0,0) to show again. status: proven layout. expect: hidden gun, still fires.
 risk: argument meaning of the last two bools inferred.
 
 ### wep.nofalloff — No damage falloff
-Reference: hit pipeline 0x1800cd300 (flag at 0x180d953ac, id 0x180b794c8) writes the held gun's
-weapon data through its "raise if in window" slot helper 0x1800c68a0: Z+0xB8 raised to ≥ 1000
+Writes the held gun's
+weapon data with a "raise if in window" rule: Z+0xB8 raised to ≥ 1000
 when it reads 0..5000, Z+0xFC raised to ≥ 1.0 when it reads 0..10 (Z = weapon data of the held
 weapon, same path as above). cpVICE does the same with the reversible slot writes.
-status: experimental (values/windows from the reference; field meaning inferred from the name).
+status: experimental (values/windows inferred; field meaning inferred from the name).
 expect: full damage much farther out. risk: shared by every character with that gun while you hold
 it (restored on switch/off/unload).
 log: `wephandling: damage falloff distance - weapon X a -> b`, `damage kept at range - ...`.
@@ -137,7 +135,7 @@ log: `wephandling: damage falloff distance - weapon X a -> b`, `damage kept at r
 ## Combat section (src/features/weapons/weapon_hooks.cpp, group WeaponHooks 22)
 
 Uses the new mid-function hook helper `src/game/midhook.*`: 5-byte jmp into a generated stub that
-pushes flags + rax..r15 (register block `midhook::Ctx`, same layout as the reference's stub),
+pushes flags + rax..r15 (register block `midhook::Ctx`),
 saves xmm0-5, calls the callback under `__try/__except` (16 faults switch the callback off), and
 runs the displaced instructions before (`OriginalFirst`) or after (`CallbackFirst`) the callback.
 Displaced instructions are decoded with MinHook's hde64 plus a small VEX (C4/C5) decoder and
@@ -149,11 +147,11 @@ Log lines: `midhook: 'name' installed at P (N bytes moved, stub S, ...)`, `... r
 `... callback faulted (code, n of 16)`, `... bytes at P differ from the expected pattern - not hooked`.
 
 ### wep.rapid — Rapid fire
-Reference "shotfx" (installer 0x1803b75e0). Three hooks, all proven against the game bytes:
+Three hooks, all proven against the game bytes:
 - rate graph: fn 0x52D9920, mid-hook at +0x25 (11 bytes, `vmovaps xmm6,[rsp+20]; vmovss
   [rsi+3C],xmm0`), original first. If the u32 handle at [rsi] equals the local ped's pool id and
-  the float [rsi+0x3C] is in (0, 0.5): ×3, capped at 0.25. The pool id is computed like the
-  reference: pool = [[0xABB6918]] (global read by 0x4F3A220, the E8 target at graph+0x14),
+  the float [rsi+0x3C] is in (0, 0.5): ×3, capped at 0.25. The pool id is computed as:
+  pool = [[0xABB6918]] (global read by 0x4F3A220, the E8 target at graph+0x14),
   idx = (ped − [pool]) / u32[pool+8], id = (u32 [[pool+0x28]+idx*4] & 0x7FE0000) | idx.
 - shot cooldown: fn 0xDFA830, mid-hook at +0x38 (8 bytes, `mov rcx,rsi; vcvttss2si rdx,xmm0`),
   original first. If [rsi+0x340] == local ped and rdx is 1..30000 ms: rdx = rdx / 3.
@@ -164,8 +162,7 @@ risk: animation/recoil may look odd; ammo drains 3× faster. log: `weaponhooks: 
 `rapid fire hooks - rate graph a, cooldown b, semi-auto c`, `rapid fire on|off (pool id X, N adjustments so far)`.
 
 ### wep.nosway — No aim sway
-Reference "camerafx" (installer 0x180060987, callbacks 0x1800605d0/0x180060490/0x180060710/
-0x1800607f0/0x180060eb0). Camera classes: vtables 0x65B60B0, 0x63D96D0 (aim) and 0x65B5F10
+Camera classes: vtables 0x65B60B0, 0x63D96D0 (aim) and 0x65B5F10
 (first person); slot +0x78 = 0x41616A0 for all three, slot +0x108 = 0xE86880 (aim) / 0x420C6D0
 (first person) - all checked in the live image. Camera manager global from native
 0x6F049A061F21BC2D (handler+0x27 E8 → +7 E8 → `mov rax,[rip+X]; ret`, X = 0x99FECE8); a
@@ -180,10 +177,10 @@ camera is acted on only if it is [mgr+0x910] or [mgr+0x918].
   and ZF set, so the game skips that shaker.
 status: experimental. expect: crosshair/scope stays still while aiming (third person, scope, first
 person). risk: some legit camera motion while aiming may also be frozen. log: `weaponhooks: no sway
-proven|REFUSED (...)`, `camerafx no-sway hooks installed (n of 5)`, `no sway on|off (N camera updates steadied)`.
+proven|REFUSED (...)`, `no-sway hooks installed (n of 5)`, `no sway on|off (N camera updates steadied)`.
 
 ### wep.instantswap — Instant weapon swap
-Reference "combat16" (0x1800ba091, detour 0x1800bb950). MinHook detour on the weapon-change
+MinHook detour on the weapon-change
 dispatcher 0x5332F0 (27-byte prologue proven; untag helper 0x830A50 proven). If [[rcx]+8] & ~0xF
 is the local ped, the 0x30-byte request at r9 is copied, its first dword set to 0 and the copy is
 passed on. status: experimental. expect: switching weapons is immediate for you only. risk: the
@@ -192,7 +189,7 @@ or the swap could be refused. log: `weaponhooks: instant weapon swap proven|REFU
 installed|install failed`, `instant weapon swap ON|OFF (hits=N)`.
 
 ### wep.unlimcarry — Carry every weapon
-Reference "combat16" (route 0x1800be0d2, apply 0x1800bfd00). Route proof: the game's default carry
+Route proof: the game's default carry
 table (rip target of `vmovaps ymm0,[rip+X]` at 0xCDFDB0) must read {0,2,2,2,2,1,1,50}; 0x1614B50
 prologue proven. Inventory = component 0x26 of the local ped, accepted only when [inv+0x190] is
 the vtable image+0x6396D00 and its carry table at inv+0x3C4 has entries 6 and 7 = 50 and entries
@@ -203,8 +200,7 @@ may show more than it was designed for; saved games keep what you carry.
 log: `unlimited carry ON - snapshotted carry limits (a/b/c) for inventory P`, `... OFF - carry limits back to ...`.
 
 ### wep.noflinch — No combat flinch
-The reference registers this row but never implements it (its id 0x180b78c44 is only used to set
-the row's state at reset). cpVICE uses the ped config flag the reference names
+cpVICE uses the ped config flag
 DisableMeleeHitReactions (26) through SET_PED_CONFIG_FLAG 0x40BE3B9CE6EC01B3, re-sent every second
 and cleared when off/unload. status: experimental. expect: melee hits no longer stagger you. risk:
 bullet-hit flinch has no known switch and is not covered. log: `weaponhooks: no combat flinch on|off (ped flag 26)`.

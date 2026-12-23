@@ -55,6 +55,7 @@ bool Serious(DWORD code) {
 LONG CALLBACK Handler(EXCEPTION_POINTERS* ep) {
   const EXCEPTION_RECORD* er = ep->ExceptionRecord;
   if (!Serious(er->ExceptionCode)) return EXCEPTION_CONTINUE_SEARCH;
+  if (g_probeDepth > 0 && er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) return EXCEPTION_CONTINUE_SEARCH;   // fault-safe read
   int n = g_count.fetch_add(1);
   if (n >= kMaxReports) return EXCEPTION_CONTINUE_SEARCH;
   char line[512], at[160];

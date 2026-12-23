@@ -10,7 +10,7 @@
 //    0x4E68150 -> mod removal 0x3D1E200. The removal does NOT null-check the component and traps
 //    (int3) when the game's parts-list pool is exhausted, so before each call we confirm the
 //    vehicle (typed lookup + entity kind 2 + component present), that the tracker is installed,
-//    and that the pool has room - the same checks the reference trainer makes.
+//    and that the pool has room.
 //  * Aiming: camera read + asynchronous shape test, copied from movement.cpp (same proofs).
 // Script thread only for anything that touches the game; menu callbacks queue script::Run jobs.
 #include "../features.hpp"
@@ -36,7 +36,7 @@ constexpr uint64_t SET_CAN_BE_STOLEN = 0x61DEA2C9752A9062;       // (Handle, boo
 constexpr uint64_t REMOVE_VEHICLE_MOD = 0xBAF45734DD937C4E;      // (Handle, u32 mod hash)
 constexpr uint64_t APPLY_PRESET = 0x6641A3E95C5A9BCF;            // (Handle, u32 preset hash) - showroom preset
 constexpr uint64_t SET_SIREN = 0x1B9107B9A2DDFF65;               // (Handle, bool)
-constexpr uint64_t SET_SIREN_EXTRA = 0x313396396BBC68B5;         // (Handle, bool) sent after the siren by the reference
+constexpr uint64_t SET_SIREN_EXTRA = 0x313396396BBC68B5;         // (Handle, bool) sent after the siren
 // (Vec3 from, Vec3 to, int flags, Handle ignore, int options) -> int probe
 constexpr uint64_t SHAPETEST_START = 0xC22B06F181160A27;
 // (int probe, int* hit, Vec3* end, Vec3* normal, Handle* entity, bool) -> u32 0 gone/1 pending/2 ready
@@ -108,17 +108,17 @@ constexpr uint32_t kRvaGuid = 0x2A6520;   // (entity, Handle* out, 2)
 constexpr const char* kProofGuid =
     "41 56 56 57 53 48 83 EC 38 C5 F8 57 C0 48 89 D6 48 89 CF C5 F8 29 44 24 20 41 83 F8 02 74 20 "
     "41 83 F8 01 75 1E 48 89 F9";
-// Preset route globals the reference checks before APPLY_PRESET (only plausibility).
+// Preset route globals checked before APPLY_PRESET (only plausibility).
 constexpr uint32_t kRvaPresetA = 0xA922F18, kRvaPresetB = 0xA922F30;
 
-// Vehicle mod component layout (from the removal at 0x3D1E200 and the reference's tracker scan).
+// Vehicle mod component layout (from the removal at 0x3D1E200 and a tracker scan).
 constexpr uint32_t kCompEntity = 0x08, kCompPartsList = 0x290, kCompModCount = 0x304, kCompModList = 0x308;
 // Installed mod def: +0x10 -> slot info (+0x0C u32 slot hash), +0x20 u32 mod hash.
 constexpr uint32_t kTrackerSlot = 0x8C570222;
 constexpr uint32_t kTrkIntegrated = 0x3A402C7E, kTrkAdvanced = 0xBCD8A25F, kTrkMilitary = 0x6CFDDD3E,
                    kTrkStandard = 0x8BC8BE8D;
 constexpr int kKindVehicle = 2;
-// Door lock values: 1 unlocked (reference), 2 locked (inferred: the worker accepts 0..0x14 and
+// Door lock values: 1 unlocked, 2 locked (inferred: the worker accepts 0..0x14 and
 // treats 5/7 as "needs hotwire", same scheme as GTA V where 2 = locked).
 constexpr int kLockLocked = 2;
 
@@ -393,10 +393,10 @@ uintptr_t ModComp(uintptr_t veh) {
   return (uintptr_t)c;
 }
 
-// ---- vehicle pool, seats, models (EXPERIMENTAL: layouts from the reference, see vehicle_theft.md) ----
-// Pool object (reference fn 0x180161F20): +0 items, +8 u32 stride, +0xC u32 count, +0x28 u32 flags[],
+// ---- vehicle pool, seats, models (EXPERIMENTAL: layouts not all byte-proven, see vehicle_theft.md) ----
+// Pool object: +0 items, +8 u32 stride, +0xC u32 count, +0x28 u32 flags[],
 // +0x30 u32 mask; slot i is live when (flags[i] & mask) == mask. Entity coords at +0x70:
-// {float x, y, z, i16 dx, i16 dy}, x += dx*32, y += dy*32 (reference fn 0x180162BC0, NATIVES.md).
+// {float x, y, z, i16 dx, i16 dy}, x += dx*32, y += dy*32.
 bool EntityPos(uintptr_t e, Vec3& out) {
   uint8_t b[16];
   if (!mem::Read(e + 0x70, b, sizeof b)) return false;
@@ -407,15 +407,14 @@ bool EntityPos(uintptr_t e, Vec3& out) {
   x += dx * 32.f;
   y += dy * 32.f;
   out = Vec3{x, y, z};
-  // x/y bounds as the reference's reader (+-200000, 0x18063B9A0); z kept plausible.
+  // x/y bounds +-200000; z kept plausible.
   return std::isfinite(x) && std::isfinite(y) && std::isfinite(z) && std::fabs(x) < 200000.f &&
          std::fabs(y) < 200000.f && z > -2000.f && z < 20000.f;
 }
 
 bool IsZero(const Vec3& v) { return v.x == 0.f && v.y == 0.f && v.z == 0.f; }
 
-// Where the player is, for the nearby searches. Read like the vehicles (entity+0x70), as the
-// reference's nearest-vehicle search does (0x1804A9F03: local player -> 0x180162BC0). The
+// Where the player is, for the nearby searches. Read like the vehicles (entity+0x70). The
 // snapshot's position (native 0x27306B56B7FA2D4E) came back as 0,0,0 in game, which put the
 // search centre at the map origin; it is only a fallback now. `mine` = your vehicle entity or 0.
 // Caller holds the native lock.
@@ -750,7 +749,7 @@ void PollRays() {
 // ---- nearby vehicles ------------------------------------------------------------------------------
 struct Pick { Handle h; float dist = 0; uintptr_t e = 0; int lockBefore = -1, lockAfter = -1; };
 // Closest vehicle to the player within maxDist. preferFront: vehicles behind the camera count 4x
-// farther (reference 0x1804AA119). needSeat: a driver seat known to be taken is skipped; an
+// farther. needSeat: a driver seat known to be taken is skipped; an
 // unreadable seat is allowed but counts 2x farther (a known-free seat wins). Skips your vehicle
 // and trains. Logs one line per search: player position + source, and why vehicles were rejected.
 Pick Nearest(const char* what, float maxDist, bool preferFront, bool needSeat) {
@@ -891,7 +890,7 @@ void BreakInTick(uint64_t now) {
   }
 }
 
-// ---- police look (showroom presets, table from the reference 0x180A3F250, joaat names) -------------
+// ---- police look (showroom presets, joaat names) ---------------------------------------------------
 struct PolicePreset { uint32_t preset, model; const char* name; };
 const PolicePreset kPolicePresets[] = {
     {0xDE904E9F, 0xFDAEBF27, "Aleutian - Police Main"},
@@ -1054,7 +1053,7 @@ const PolicePreset kPolicePresets[] = {
     {0x0C0FA39A, 0x11CBC051, "Verus - Police Main"},
     {0x3A5504F5, 0x11CBC051, "Verus - Police Vicebeach"},
 };
-// Models the reference refuses to modify (0x1804A79A1).
+// Models that must not be modified.
 constexpr uint32_t kNoModModels[] = {0x4C3FFF49, 0x070DA056, 0x2BD3B846, 0x457926D1, 0x59B35F0C, 0xFE6D9E0B};
 std::unordered_map<uint32_t, size_t> g_policeNext;   // script thread: model -> next table index
 
@@ -1082,7 +1081,7 @@ void PoliceConvert() {
   for (size_t i = 0; i < std::size(kPolicePresets); ++i)
     if (kPolicePresets[i].model == model) idx.push_back(i);
   if (idx.empty()) {
-    // No police look for this model: lights and siren only, like the reference's fallback.
+    // No police look for this model: lights and siren only.
     native::Call(N::SET_SIREN, v, true);
     native::Call(N::SET_SIREN_EXTRA, v, true);
     Log("veh.theft: police convert - no preset for model %08X, siren only", model);
@@ -1199,7 +1198,7 @@ std::string TrkText() {
   }
 }
 
-// Nearby actions: at most one per second (like the reference).
+// Nearby actions: at most one per second.
 bool NearCooldown() {
   const uint64_t now = NowMs();
   if (now < g_nextNear) { ui::NotifyKey("veh.theft.msg.wait"); return false; }
@@ -1273,7 +1272,7 @@ enum { kAlloc, kRequest, kAdd, kDestroy, kCommit, kPieceCount };
 uintptr_t g_fn[kPieceCount] = {};
 uintptr_t g_take = 0, g_txAdd = 0;
 
-// Item hashes the reference refuses to touch (sorted; some vehicle items, some fees).
+// Item hashes never to touch (sorted; some vehicle items, some fees).
 const uint32_t kBlocked[] = {
     0x00875C50, 0x01BAD7D5, 0x02D135CB, 0x032EE7FD, 0x047798FC, 0x051361F0, 0x0574A516, 0x058D22F6,
     0x05BBF12E, 0x06CE9B27, 0x08B64701, 0x090CCD62, 0x09B1F481, 0x0AA403FF, 0x0AC2B503, 0x0B505823,
@@ -1562,7 +1561,7 @@ bool AddPvItem(uintptr_t store, const Job& j) {
   alignas(16) uint64_t place[2] = {j.box0, j.box1};
   alignas(16) uint8_t id[16];
   std::memcpy(id, nullId, 16);
-  // Slot-property block: vtable, owner character, property key, flag (same as the reference).
+  // Slot-property block: vtable, owner character, property key, flag.
   alignas(16) uint8_t extra[0x40] = {};
   const uint64_t vt = game::Rva(kExtraVtbl);
   std::memcpy(extra, &vt, 8);

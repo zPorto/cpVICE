@@ -1,8 +1,9 @@
 // cpVICE - Player tab.
-// Every native below was identified from the reference trainer's own route table (name + hash)
+// Every native below was identified by name + hash
 // and its argument layout was read from the game's handler (docs/reverse-engineering/NATIVES.md).
 // Handles: the "player" natives of this game take the player's PED handle.
 #include "../features.hpp"
+#include "../shared.hpp"
 #include <cmath>
 #include <algorithm>
 
@@ -22,19 +23,27 @@ constexpr uint64_t CLEAR_PED_ENV_DIRT = 0x597BAD5A9A7A26AA;           // (Handle
 constexpr uint64_t CLEAR_PED_WETNESS = 0x255BC181638DF889;            // (Handle)
 }  // namespace N
 
-// Proof mask bits as the game reads them (reference: bullet 1, fire 2, explosion 4, melee 0x10).
+// Proof mask bits as the game reads them (bullet 1, fire 2, explosion 4, melee 0x10).
 constexpr int kProofBullet = 0x1, kProofFire = 0x2, kProofExplosion = 0x4, kProofMelee = 0x10;
 
 CPV_STRINGS(kStrings) = {
     {"pl.sec.survival", "Survival", "Sobrevivência", "Supervivencia"},
     {"pl.god", "God mode", "Modo deus", "Modo dios"},
-    {"pl.god.d", "You can't be hurt or killed. Uses the game's own invincibility.", "Você não pode ser ferido nem morto. Usa a invencibilidade do próprio jogo.", "No puedes recibir daño ni morir. Usa la invencibilidad del propio juego."},
+    {"pl.god.d", "You can't be hurt or killed. Uses the game's own invincibility. If a mission waits for you to go down and gets stuck, use Infinite health instead.",
+     "Você não pode ser ferido nem morto. Usa a invencibilidade do próprio jogo. Se uma missão esperar você cair e travar, use Vida infinita.",
+     "No puedes recibir daño ni morir. Usa la invencibilidad del propio juego. Si una misión espera a que caigas y se atasca, usa Salud infinita."},
+    {"pl.health.inf", "Infinite health", "Vida infinita", "Salud infinita"},
+    {"pl.health.inf.d", "You still get hit, react and bleed, but your health refills at once and never runs out. Unlike God mode, story moments that must knock you down or kill you still happen, so missions don't get stuck. A single hit bigger than your whole health bar can still kill you.",
+     "Você ainda leva golpes, reage e sangra, mas a vida enche na hora e nunca acaba. Diferente do Modo deus, momentos da história que precisam te derrubar ou matar ainda acontecem, então as missões não travam. Um único golpe maior que toda a sua barra de vida ainda pode matar.",
+     "Sigues recibiendo golpes, reaccionando y sangrando, pero la salud se rellena al instante y nunca se acaba. A diferencia del Modo dios, los momentos de la historia que deben derribarte o matarte siguen ocurriendo, así que las misiones no se atascan. Un solo golpe mayor que toda tu barra de salud aún puede matarte."},
     {"pl.nofall", "No fall damage", "Sem dano de queda", "Sin daño por caída"},
     {"pl.nofall.d", "While you drop fast, and for a moment after landing, you can't be hurt.", "Enquanto você cai rápido, e um pouco depois de pousar, você não se machuca.", "Mientras caes rápido, y un momento después de aterrizar, no recibes daño."},
     {"pl.noragdoll", "No ragdoll", "Sem ragdoll", "Sin ragdoll"},
     {"pl.noragdoll.d", "Hits, explosions and cars no longer knock you over.", "Golpes, explosões e carros não te derrubam mais.", "Golpes, explosiones y coches ya no te derriban."},
     {"pl.stamina", "Unlimited stamina", "Fôlego infinito", "Resistencia infinita"},
-    {"pl.stamina.d", "Sprint, swim and climb without getting tired.", "Corra, nade e escale sem se cansar.", "Corre, nada y escala sin cansarte."},
+    {"pl.stamina.d", "Sprint, swim and climb without getting tired. The bars of hold and button-mash activities (gym lifts and other workouts) also stop draining.",
+     "Corra, nade e escale sem se cansar. As barras de atividades de segurar ou apertar botões (levantamento na academia e outros treinos) também param de cair.",
+     "Corre, nada y escala sin cansarte. Las barras de actividades de mantener o pulsar botones (pesas en el gimnasio y otros entrenamientos) también dejan de bajar."},
     {"pl.sec.proofs", "Protection", "Proteção", "Protección"},
     {"pl.proof.bullet", "Bulletproof", "À prova de balas", "Antibalas"},
     {"pl.proof.bullet.d", "Bullets do you no harm.", "Balas não te causam dano.", "Las balas no te hacen daño."},
@@ -69,7 +78,7 @@ CPV_STRINGS(kStrings) = {
     {"pl.msg.wanted", "Wanted level set to %d.", "Nível de procurado definido para %d.", "Nivel de búsqueda fijado en %d."},
 };
 
-bool g_god = false, g_noFall = false, g_noRagdoll = false, g_stamina = false, g_breath = false;
+bool g_god = false, g_infHealth = false, g_noFall = false, g_noRagdoll = false, g_stamina = false, g_breath = false;
 bool g_proofBullet = false, g_proofFire = false, g_proofExplosion = false, g_proofMelee = false;
 bool g_never = false;
 int g_wanted = 2;
@@ -79,8 +88,9 @@ struct Applied {
   Handle ped;
   bool god = false, ragdoll = false, fall = false;
   int proofs = 0;
-  uint64_t tGod = 0, tRagdoll = 0, tProofs = 0, tStamina = 0, tBreath = 0, tNever = 0;
+  uint64_t tGod = 0, tRagdoll = 0, tProofs = 0, tBreath = 0, tNever = 0;
   uint64_t landed = 0, lastUnstuck = 0;
+  bool healthLogged = false, deathLogged = false;
 } A;
 
 bool Due(uint64_t& last, uint64_t now, uint64_t period) {
@@ -143,8 +153,18 @@ void Tick() {
     A.proofs = mask;
   }
 
-  if (g_stamina && Due(A.tStamina, now, 250)) native::Call(N::SET_PED_STAMINA_FULL_FRACTION, ped, 1.0f);
-  if (g_breath && Due(A.tBreath, now, 500)) world::SetBreath(100.f);
+  // Infinite health: health back to full every frame; the health state stays the game's.
+  if (g_infHealth) {
+    const int r = health::Refill();
+    if (r == 1 && !A.healthLogged) { A.healthLogged = true; Log("player: infinite health refilled your health (logged once)"); }
+    if (r == -1 && !A.deathLogged) { A.deathLogged = true; Log("player: died while Infinite health was on (scripted death or one hit above full health)"); }
+    if (r != -1) A.deathLogged = false;
+  }
+
+  // Every frame: a fast drain (strength activities) never shows between refills.
+  if (g_stamina) native::Call(N::SET_PED_STAMINA_FULL_FRACTION, ped, 1.0f);
+  qte::HoldBars(g_stamina);     // hold / mash prompt bars (activity_bars.cpp)
+  if (g_breath && Due(A.tBreath, now, 100)) world::SetBreath(100.f);
   if (g_never && Due(A.tNever, now, 500)) native::Call(N::SET_PLAYER_WANTED_LEVEL, ped, 0);
 }
 
@@ -157,6 +177,7 @@ void RestoreAll() {
     if (A.proofs) native::Call(N::SET_ENTITY_PROOFS, A.ped, 0, false);
   }
   world::SetGodHint(false);
+  qte::HoldBars(false);
   A = Applied{};
 }
 
@@ -179,6 +200,7 @@ CPV_GROUP(Player, 5) {
 
   p.Separator("pl.sec.survival");
   p.Toggle("pl.god", &g_god).When(ready, "ui.notready");
+  p.Toggle("pl.health.inf", &g_infHealth).When([] { return game::Ready() && health::Ready(); }, "common.unavailable");
   p.Toggle("pl.nofall", &g_noFall).When(ready, "ui.notready");
   p.Toggle("pl.noragdoll", &g_noRagdoll).When(ready, "ui.notready");
   p.Toggle("pl.stamina", &g_stamina).When(ready, "ui.notready");

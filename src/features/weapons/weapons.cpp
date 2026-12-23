@@ -64,8 +64,8 @@ constexpr const char* kDamageUseProof =
     "E8 ?? ?? ?? ?? 84 C0 75 11 E8 ?? ?? ?? ?? C5 FA 10 06 C5 FA 59 00 C5 FA 11 06";
 
 // ---- catalog ---------------------------------------------------------------------------------
-// Weapon item hashes, kinds and in-game names (reference tables 0x180A9BA70 / 0x180974810),
-// minus the entries the reference blocks (paid editions, story-only).
+// Weapon item hashes, kinds and in-game names,
+// minus blocked entries (paid editions, story-only).
 struct Weapon { uint32_t hash; int type; const char* name; };
 const Weapon kWeapons[] = {
     {0x63701876, 1, "Duke 1922"}, {0x63900E61, 1, "Duke Mustang .357"}, {0x29EB8AE0, 1, "Fairview Kalinga .50"},
@@ -112,14 +112,14 @@ const Weapon kWeapons[] = {
 constexpr int kTypes = 13;
 constexpr int kThrowable = 10;
 
-// Ammunition item names (joaat at runtime). Guns are filled to 999, as the reference does.
+// Ammunition item names (joaat at runtime). Guns are filled to 999.
 const char* const kGunAmmo[] = {
     "AMMO_PISTOL", "AMMO_REVOLVER", "AMMO_SMG", "AMMO_RIFLE", "AMMO_MARKSMAN", "AMMO_SPORTING", "AMMO_SNIPER",
     "AMMO_SHOTGUN", "AMMO_MG", "AMMO_MINIGUN", "AMMO_LAUNCHED_SPEAR", "AMMO_SPECIAL_STUN", "AMMO_SPECIAL_FLARE",
     "AMMO_LAUNCHED_GRENADE", "AMMO_LAUNCHED_RPG", "AMMO_LAUNCHED_HOMING",
 };
 constexpr int kGunFill = 999;
-// Throwables: their ammunition item and the weapon you must own (reference 0x180516B80).
+// Throwables: their ammunition item and the weapon you must own.
 struct Throwable { const char* ammo; uint32_t weapon; };
 const Throwable kThrowables[] = {
     {"AMMO_THROWN_GRENADE", 0xC24E18BF}, {"AMMO_MOLOTOV", 0x517AB3F0},
@@ -217,7 +217,7 @@ void Prove() {
       R.damage ? "ready" : "OFF");
 }
 
-// The transaction pool has room for one more inventory change (the reference keeps 16 spare).
+// The transaction pool has room for one more inventory change (16 kept spare).
 bool PoolRoom() {
   const uintptr_t pool = ent::RdPtr(game::Rva(kPool));
   if (!pool) return false;
@@ -381,7 +381,7 @@ const std::vector<ui::ListEntry>& WeaponList() {  // render thread only
       if (g_type && w.type != g_type) continue;
       char hex[16];
       snprintf(hex, sizeof hex, "%08X", w.hash);
-      // Picture: assets/images/weapons/<slug>.png ("Shovel (variant)" shares the Shovel's).
+      // Picture: assets/images/weapons/<slug>.jpg, key <slug>.png ("Shovel (variant)" shares the Shovel's).
       std::string_view base = w.name;
       if (const size_t paren = base.find(" ("); paren != std::string_view::npos) base = base.substr(0, paren);
       g_list.push_back({w.name, i18n::T(("wep.t." + std::to_string(w.type)).c_str()), hex, i, ui::ImageKey("weapons", base)});

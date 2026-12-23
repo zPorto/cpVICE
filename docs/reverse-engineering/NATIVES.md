@@ -2,7 +2,7 @@
 
 Arguments are packed one after the other at 8-byte alignment. Scalars take 8 bytes. Vec3
 (x,y,z,w floats) and entity Handles take 16 bytes inline. Each layout below was read from the
-handler's disassembly (`tools/reverse-engineering/nat.sh <hash>`).
+handler's disassembly (`rdis.py range game <handler rva>`, handler RVAs from `natives.tsv`).
 
 | Hash | Signature | Used by |
 |---|---|---|
@@ -15,8 +15,8 @@ handler's disassembly (`tools/reverse-engineering/nat.sh <hash>`).
 | 0x88FE2CC95483DAE3 | (int h, int m, int s) clock advance | world::ClockSet |
 | 0x5ACC207E04945AEF | (Handle) → float speed m/s | world::Tick (snapshot) |
 
-### Player natives (names from the reference's route table, `routes.tsv`)
-"Player" natives take the player's **ped** Handle, which is what the reference passes too.
+### Player natives
+"Player" natives take the player's **ped** Handle.
 
 | Hash | Name | Signature |
 |---|---|---|
@@ -42,9 +42,7 @@ Mapped, not used yet:
 - 0xEDD6EAB0ADB4ABC9 TASK_START_SCENARIO_IN_PLACE (layout not decoded), 0x5363FF121E19A357 PLAY_FACIAL_ANIM(Handle, u32, u32), 0xE114E7D08D9DA933 CLEAR_FACIAL_IDLE_ANIM_OVERRIDE(Handle).
 - The animation streaming natives need a borrowed script-thread context (see "Script context" below).
 
-Named in the reference trainer but with the layout not yet confirmed: see `named.tsv`.
-
-## World natives (layout from the reference's call sites + game handlers)
+## World natives (layout from the game handlers and their call sites)
 | Hash | Use | Args |
 |---|---|---|
 | 0x27306B56B7FA2D4E | entity coords | (Handle, int bone 0) → Vec3 |
@@ -64,19 +62,19 @@ Named in the reference trainer but with the layout not yet confirmed: see `named
 | 0x294E68AB82610485 | freeze entity (moderate confidence) | (Handle, bool) |
 | 0xEACAFCDC3907E032 / 0x453A5B27FB788D81 / 0xF710FD0F34B47934 | highlight mark / reset / value | (H, int) / () / (f). Needs an object-pool source |
 
-## Still to map (the reference uses engine memory, not natives)
+## Still to map (engine memory, not natives)
 Heading, health/armour, weapons & ammo, money, model streaming and spawning, camera matrix,
 raycast, object pool (for item highlight). `world.cpp` logs "not mapped for this game build yet" once.
 
 ## Script context (needed by streaming natives such as REQUEST_ANIM_DICT)
-The reference borrows a live script thread while it calls those natives. The basic natives run without it, straight from the script-loop hook.
+Those natives need a borrowed live script thread. The basic natives run without it, straight from the script-loop hook.
 - Script threads: list at image+0x9DF7858, u16 count at +0x9DF7860. A usable thread has vtable image+0x6308290, state byte +0x344 == 2, id +0x348 != 0, program at +0x270 (hash at +0x10 != 0), handler at +0x378.
 - TLS block = [gs:0x58][0]. +0x1458 u32 context index, +0x1470 context object, +0x1478 current script frame (0 while idle).
 - Enter: `image+0x644B10(&saved{4,-1}, 2)` switches the context to slot 2, then `image+0x66080(thread, 0, &frame, 1, 0)` makes the thread current.
 - Leave: `image+0x65FD0(&frame)`, then `image+0x644920(&saved)`.
 
-## Engine memory (used by the reference for god mode, heal, breath, money)
-- Ped health state (0 Healthy … 6 Dead) at healthComponent+0xA8. The component is resolved through the registry at image+0x4DB7B80 (reference fn 0x18015FFE0).
+## Engine memory (god mode, heal, breath, money)
+- Ped health state (0 Healthy … 6 Dead) at healthComponent+0xA8. The component is resolved through the registry at image+0x4DB7B80.
 - Entity coords: 16 bytes at entity+0x70 = {float x, float y, float z, i16 dx, i16 dy}, where x += dx*k and y += dy*k.
 
 ## Engine anchors
@@ -84,4 +82,3 @@ The reference borrows a live script thread while it calls those natives. The bas
 - Native lock: `0x14AAD44E0`; lock fn `0x140004B40`, unlock fn `0x144D9DAB0` (found from 2DFE46C8's handler).
 - Script-thread update hook: RVA `0x4F677A0`, signature
   `41 57 41 56 56 57 55 53 48 83 EC 28 48 8D B1 10 07 00 00 48 89 CF 48 89 F1 E8 ?? ?? ?? ?? 8B AF 00 1A 00 00`.
-- `docs/reverse-engineering/data/catalog.tsv`: the reference's 1,379 menu ids and pages. Use it as the parity checklist.

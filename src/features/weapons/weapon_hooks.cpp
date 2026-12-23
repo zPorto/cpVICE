@@ -2,7 +2,7 @@
 // swap, unlimited carry, no combat flinch. Mechanism and status: docs/features/weapon_handling.md.
 //
 // These need code hooks (mid-function hooks from src/game/midhook.* and MinHook detours), placed
-// at the same game instructions the reference trainer patches. Every site is byte-proven before
+// at fixed game instructions. Every site is byte-proven before
 // anything is written; hooks are installed the first time the row is switched on, stay in place
 // (callbacks check the row's state) and are removed at unload. Callbacks only ever act for the
 // local player. Proof patterns never include gs:[...] (TLS) bytes.
@@ -19,7 +19,7 @@ constexpr uint64_t SET_PED_CONFIG_FLAG = 0x40BE3B9CE6EC01B3;  // (Handle ped, in
 constexpr uint64_t CAM_MANAGER_NATIVE = 0x6F049A061F21BC2D;   // handler leads to the camera-manager global
 }  // namespace N
 
-// ---- rapid fire (reference module "shotfx") ---------------------------------------------------
+// ---- rapid fire (fire rate) ---------------------------------------------------------------------
 // (a) fire-rate graph: fn 0x52D9920 stores rate*x into [rsi+0x3C]; hook after the store.
 constexpr uint32_t kGraphFn = 0x52D9920;
 constexpr const char* kGraphFnProof =
@@ -42,7 +42,7 @@ constexpr const char* kSemiFnProof = "41 57 41 56 41 55 41 54 56 57 53 48 81 EC 
 constexpr const char* kSemiTailProof =   // at +0x1B9: seconds * 1000 -> int, epilogue
     "C4 C1 7A 10 45 04 C5 FA 59 05 ?? ?? ?? ?? C4 E1 FA 2C F0 89 F0 48 81 C4 30 01 00 00 5B 5F 5E 41 5C 41 5D 41 5E 41 5F C3";
 
-// ---- no sway (reference module "camerafx") -----------------------------------------------------
+// ---- no sway (camera) ----------------------------------------------------------------------
 // Three camera classes (vtables) share three update functions (vtable slots +0x78 / +0x108).
 constexpr uint32_t kVtAim1 = 0x65B60B0, kVtAim2 = 0x63D96D0, kVtFp = 0x65B5F10;
 constexpr uint32_t kCamShakeFn = 0x41616A0;   // slot +0x78 of all three
@@ -57,20 +57,20 @@ constexpr const char* kCamFpProof = "56 57 48 83 EC 68";
 struct SwaySite { const char* name; uint32_t rva; size_t len; const char* proof; midhook::Order order; };
 // callbacks are bound below by index
 constexpr SwaySite kSway[5] = {
-    {"camerafx nosway aim-yp", kCamAimFn + 0x147, 8, "C5 FA 10 86 D8 00 00 00", midhook::Order::CallbackFirst},
-    {"camerafx nosway aim-vec", kCamAimFn + 0x735, 8, "C5 FA 10 86 F0 5B 00 00 C4 62 79 18 05", midhook::Order::CallbackFirst},
-    {"camerafx nosway fp-clip", kCamFpInner + 0x35, 8, "C5 FA 10 8E 50 01 00 00 48 8B 4E", midhook::Order::CallbackFirst},
-    {"camerafx nosway fp-vec", kCamFpFn + 0x85, 8, "C5 FA 10 86 80 48 00 00 C4 62 79 18 05", midhook::Order::CallbackFirst},
-    {"camerafx nosway aim-shk", kCamShakeFn + 0x105, 7, "4A 8B 0C F8 48 85 C9 74", midhook::Order::OriginalFirst},
+    {"nosway aim-yp", kCamAimFn + 0x147, 8, "C5 FA 10 86 D8 00 00 00", midhook::Order::CallbackFirst},
+    {"nosway aim-vec", kCamAimFn + 0x735, 8, "C5 FA 10 86 F0 5B 00 00 C4 62 79 18 05", midhook::Order::CallbackFirst},
+    {"nosway fp-clip", kCamFpInner + 0x35, 8, "C5 FA 10 8E 50 01 00 00 48 8B 4E", midhook::Order::CallbackFirst},
+    {"nosway fp-vec", kCamFpFn + 0x85, 8, "C5 FA 10 86 80 48 00 00 C4 62 79 18 05", midhook::Order::CallbackFirst},
+    {"nosway aim-shk", kCamShakeFn + 0x105, 7, "4A 8B 0C F8 48 85 C9 74", midhook::Order::OriginalFirst},
 };
 
-// ---- instant swap (reference "combat16") -----------------------------------------------------
+// ---- instant swap (weapon switch) ----------------------------------------------------------------
 constexpr uint32_t kSwapFn = 0x5332F0;   // weapon-change dispatcher (rcx task, r9 -> 0x30-byte request)
 constexpr const char* kSwapFnProof = "41 57 41 56 56 57 53 48 81 EC 60 03 00 00 C5 F8 10 02 48 89 CE 44 89 C7 4D 89 C8";
 constexpr uint32_t kUntag = 0x830A50;    // game helper: ptr & ~0xF (the owner field is tagged)
 constexpr const char* kUntagProof = "48 89 C8 48 83 E0 F0 C3";
 
-// ---- unlimited carry (reference "combat16") ----------------------------------------------------
+// ---- unlimited carry (weapon switch) ---------------------------------------------------------------
 constexpr uint32_t kCarryDefaults = 0xCDFDB0;   // vmovaps ymm0,[rip+defaults] ; mov rax,rcx
 constexpr const char* kCarryDefaultsProof = "C5 FC 28 05 ?? ?? ?? ?? 48 89 C8";
 constexpr uint32_t kCarryFn2 = 0x1614B50;
@@ -80,7 +80,7 @@ constexpr int kInvComp = 0x26;
 constexpr uint32_t kCarryMax = 50;
 
 // ---- no flinch -------------------------------------------------------------------------------
-constexpr int kFlagNoMeleeReact = 26;   // DisableMeleeHitReactions (reference ped-flag name table)
+constexpr int kFlagNoMeleeReact = 26;   // DisableMeleeHitReactions (ped-flag name table)
 
 CPV_STRINGS(kStrings) = {
     {"wh.sec.combat", "Combat", "Combate", "Combate"},
@@ -283,7 +283,7 @@ void Prove() {
   g_okRapid = R.rapid; g_okSway = R.sway; g_okSwap = R.swap; g_okCarry = R.carry; g_okFlinch = R.flinch;
 }
 
-// Pool id of the local ped, computed like the reference: (generation & 0x7FE0000) | index.
+// Pool id of the local ped: (generation & 0x7FE0000) | index.
 uint32_t PedPoolId(uintptr_t ped) {
   if (!ped || !g_poolGlobal) return 0x1FFFF;
   const uintptr_t pool = ent::RdPtr(g_poolGlobal);
@@ -303,9 +303,9 @@ uint32_t PedPoolId(uintptr_t ped) {
 // ---- lazy installs ---------------------------------------------------------------------------
 void InstallRapid() {
   if (R.rapidHooked || R.rapidFailed) return;
-  bool a = midhook::Install("shotfx rate graph", game::Rva(kGraphSite), 11, kGraphSiteProof, &GraphCb, midhook::Order::OriginalFirst);
-  bool c = midhook::Install("shotfx cooldown", game::Rva(kCoolSite), 8, kCoolSiteProof, &CoolCb, midhook::Order::OriginalFirst);
-  bool s = hook::Create("shotfx semi-auto", game::Rva(kSemiFn), (void*)&SemiDetour, (void**)&g_semiOrig);
+  bool a = midhook::Install("rapid rate graph", game::Rva(kGraphSite), 11, kGraphSiteProof, &GraphCb, midhook::Order::OriginalFirst);
+  bool c = midhook::Install("rapid cooldown", game::Rva(kCoolSite), 8, kCoolSiteProof, &CoolCb, midhook::Order::OriginalFirst);
+  bool s = hook::Create("rapid semi-auto", game::Rva(kSemiFn), (void*)&SemiDetour, (void**)&g_semiOrig);
   R.rapidHooked = a || c || s;
   R.rapidFailed = !R.rapidHooked;
   Log("weaponhooks: rapid fire hooks - rate graph %d, cooldown %d, semi-auto %d", a, c, s);
@@ -317,7 +317,7 @@ void InstallSway() {
     if (midhook::Install(kSway[i].name, game::Rva(kSway[i].rva), kSway[i].len, kSway[i].proof, kSwayCb[i], kSway[i].order)) n++;
   R.swayHooked = n > 0;
   R.swayFailed = n == 0;
-  Log("weaponhooks: camerafx no-sway hooks installed (%d of 5)", n);
+  Log("weaponhooks: no-sway hooks installed (%d of 5)", n);
 }
 void InstallSwap() {
   if (R.swapHooked || R.swapFailed) return;
@@ -326,7 +326,7 @@ void InstallSwap() {
     R.swapFailed = true;
     return;
   }
-  R.swapHooked = hook::Create("combat16 instant swap", game::Rva(kSwapFn), (void*)&SwapDetour, (void**)&g_swapOrig);
+  R.swapHooked = hook::Create("instant swap", game::Rva(kSwapFn), (void*)&SwapDetour, (void**)&g_swapOrig);
   R.swapFailed = !R.swapHooked;
   Log("weaponhooks: instant weapon swap detour %s", R.swapHooked ? "installed" : "install failed");
 }
@@ -435,10 +435,10 @@ void Tick() {
 void Shutdown() {
   g_rapidOn = false; g_swayOn = false; g_swapOn = false;
   for (const auto& s : kSway) midhook::Remove(s.name);
-  midhook::Remove("shotfx rate graph");
-  midhook::Remove("shotfx cooldown");
-  hook::Remove("shotfx semi-auto");
-  hook::Remove("combat16 instant swap");
+  midhook::Remove("rapid rate graph");
+  midhook::Remove("rapid cooldown");
+  hook::Remove("rapid semi-auto");
+  hook::Remove("instant swap");
   script::RunSync([] {
     CarryRestore("unload");
     if (g_flinchSet && g_flinchPed) native::Call(N::SET_PED_CONFIG_FLAG, g_flinchPed, kFlagNoMeleeReact, false);

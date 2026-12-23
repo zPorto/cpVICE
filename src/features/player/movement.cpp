@@ -61,7 +61,7 @@ constexpr const char* kProofCamPlane =
     "C5 FB 7C C0 C5 FB 7C C0 C5 F8 57 C1 C4 E3 69 21 C0 30 C5 F8 29 00 C3";
 constexpr uint32_t kViewportStride = 0x730, kCamBack = 0xE0, kCamPos = 0xF0;
 
-// Shape-test flags the reference uses: 1 map, 2 vehicles, 0x10 objects.
+// Shape-test flags: 1 map, 2 vehicles, 0x10 objects.
 constexpr int kRayFoot = 0x13, kRayVehicle = 0x11, kRayMap = 0x1;
 constexpr int kRayOptions = 7;
 // XInput button bits (XINPUT_GAMEPAD_*).

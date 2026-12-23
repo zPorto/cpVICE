@@ -3,6 +3,7 @@
 // handler; every engine read/write is reached through code we byte-prove first. If a proof fails
 // the row greys out ("unavailable") and nothing is touched.
 #include "../features.hpp"
+#include "../shared.hpp"
 #include "../../game/ent.hpp"
 #include <atomic>
 #include <cmath>
@@ -102,7 +103,7 @@ constexpr int kCompStamina = 0x25;    // stamina component, +0x38 drain, +0x3C r
 constexpr uint32_t kDmgRecord = 0x110, kDmgTable = 0xE4, kDmgStride = 12;
 constexpr int kDmgElectric = 12;
 constexpr int kFlagNoTakedown = 105, kFlagNoDragOut = 3;
-constexpr float kWetBodyHeight = 1.99f;  // metres treated as "100 %" (as the reference)
+constexpr float kWetBodyHeight = 1.99f;  // metres treated as "100 %"
 
 // ---- proofs (lazy, cached; only fault-safe reads) --------------------------------------------
 enum Proof { kArmor, kVisible, kFlags, kElectric, kWet, kPain, kStamina, kHeal, kProofCount };
@@ -269,16 +270,23 @@ int RefillArmor(Handle ped) {
 }
 
 // ---- heal -------------------------------------------------------------------------------------
+// The local player's health record (state at +0xA8) and its values block (+0x38 max, +0x40 health).
+bool HealthRecord(uintptr_t& rec, uintptr_t& vals) {
+  rec = vals = 0;
+  const uintptr_t e = ent::LocalPlayer();
+  if (!e || !g_healFn) return false;
+  uint64_t comp = 0;
+  if (!ent::Invoke(g_healFn, &comp, ent::Id(e)) || !ent::Ok(comp)) return false;
+  if ((ent::Rd<uint64_t>(comp + 8) & ~0xFull) != e) return false;  // not ours
+  rec = ent::RdPtr(comp + 0x20);
+  vals = rec ? ent::RdPtr(rec + 0x68) : 0;
+  return vals != 0;
+}
+
 enum class Heal { Done, Full, Dead, Fail };
 Heal DoHeal() {
-  const uintptr_t e = ent::LocalPlayer();
-  if (!e || !g_healFn) return Heal::Fail;
-  uint64_t comp = 0;
-  if (!ent::Invoke(g_healFn, &comp, ent::Id(e)) || !ent::Ok(comp)) return Heal::Fail;
-  if ((ent::Rd<uint64_t>(comp + 8) & ~0xFull) != e) return Heal::Fail;  // not ours
-  const uintptr_t rec = ent::RdPtr(comp + 0x20);
-  const uintptr_t vals = rec ? ent::RdPtr(rec + 0x68) : 0;
-  if (!vals) return Heal::Fail;
+  uintptr_t rec, vals;
+  if (!HealthRecord(rec, vals)) return Heal::Fail;
   const uint32_t state = ent::Rd<uint32_t>(rec + 0xA8, 0xFF);
   if (state > 6) return Heal::Fail;
   if (state == 6) return Heal::Dead;
@@ -431,6 +439,25 @@ void WithPed(std::function<void(Handle)> fn) {
   });
 }
 }  // namespace
+
+namespace cpv::health {
+bool Ready() { return Check(kHeal); }
+// Health only: the injured / knocked-down state is the game's to manage (scripted knock-downs and
+// deaths must still happen, see docs/features/player_extra.md "Infinite health").
+int Refill() {
+  uintptr_t rec, vals;
+  if (!Check(kHeal) || !HealthRecord(rec, vals)) return -2;
+  const uint32_t state = ent::Rd<uint32_t>(rec + 0xA8, 0xFF);
+  if (state > 6) return -2;
+  if (state == 6) return -1;
+  const float mx = ent::Rd<float>(vals + 0x38, -1.f), cur = ent::Rd<float>(vals + 0x40, -1.f);
+  if (!Sane(mx, 1.f, 100000.f) || !std::isfinite(cur)) return -2;
+  if (cur >= mx) return 0;
+  return mem::Put<float>(vals + 0x40, mx) ? 1 : -2;
+}
+uintptr_t Values() { uintptr_t r, v; return Check(kHeal) && HealthRecord(r, v) ? v : 0; }
+uintptr_t Record() { uintptr_t r, v; return Check(kHeal) && HealthRecord(r, v) ? r : 0; }
+}  // namespace cpv::health
 
 CPV_GROUP(PlayerExtra, 6) {
   i18n::Add(kStrings);

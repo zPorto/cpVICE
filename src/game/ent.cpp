@@ -49,7 +49,23 @@ uintptr_t LocalPlayer() {
   return p;
 }
 
-uintptr_t Component(uintptr_t e, int c) {
+static const Dir* DirOf(uintptr_t e) {
+  const uint32_t id = Id(e);
+  if (!game::Base() || !id || Slot(id) == 0x1FFFF) return nullptr;
+  for (auto& k : kDirs) if (k.kind == Kind(id)) return &k;
+  return nullptr;
+}
+
+int ComponentCount(uintptr_t e) {
+  const Dir* d = DirOf(e);
+  const uint32_t count = d ? Rd<uint32_t>(game::Rva(d->count)) : 0;
+  return count <= 0x100 ? (int)count : 0;
+}
+
+uintptr_t Component(uintptr_t e, int c) { return Component(e, c, nullptr); }
+
+uintptr_t Component(uintptr_t e, int c, uint32_t* size) {
+  if (size) *size = 0;
   if (!game::Base() || c < 0 || c > 0xFF) return 0;
   const uint32_t id = Id(e);
   if (!id) return 0;
@@ -66,7 +82,9 @@ uintptr_t Component(uintptr_t e, int c) {
   const uint64_t stride = Rd<uint64_t>(pairs + (uint64_t)c * 16 + 8);
   if (!arr || stride == 0 || stride > 0x40000) return 0;
   const uintptr_t comp = arr + row * stride;
-  return Ok(comp) ? comp : 0;
+  if (!Ok(comp)) return 0;
+  if (size) *size = (uint32_t)stride;
+  return comp;
 }
 
 uintptr_t Fn(const char* name, uint32_t rva, std::string_view proof) {

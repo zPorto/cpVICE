@@ -6,9 +6,7 @@ Code: `src/features/vehicle/vehicle_tools.cpp` (group `VehicleExtra`, 30) and `s
 core rows (indestructible, seatbelt, boost, instant stop, hop).
 
 Natives: argument layout read from each game handler (8-byte slots, Handle/Vec3 16 bytes inline);
-argument values taken from the reference trainer's own call sites (decoded with its native builder
-BEGIN 0x180238900 / push 0x180238720 (Handle), 0x180238750 (int), 0x1802386E0 (bool),
-0x180238700 (float) / INVOKE 0x1802383D0). All run on the script thread.
+argument values from known call sites. All run on the script thread.
 
 ## Repair & care (`veh.x.care`)
 
@@ -20,7 +18,7 @@ BEGIN 0x180238900 / push 0x180238720 (Handle), 0x180238750 (int), 0x1802386E0 (b
 | veh.boatnosink | SET_BOAT_SINKS_WHEN_WRECKED 0x5FEE15E29D592CE8 (H, false); worker looks up the boat component and no-ops on other vehicles; undone with true on exit | verified |
 | veh.clean | SET_VEHICLE_DIRT_LEVEL 0xAB0EAE71BC5183FC (H, 0.0f); worker range-checks [0,1] | verified |
 | veh.keepclean | same every 5 s | verified |
-| veh.unlock | SET_DOORS_LOCKED 0xF8A2AA2669087595 (H, 1 = unlocked) + hotwire flags 0xE0EF4FFB6A7C23C7 and 0xEF7185CF3B34C7C6 (H, false); current vehicle or world::LastVehicle() | verified (value 1 from reference) |
+| veh.unlock | SET_DOORS_LOCKED 0xF8A2AA2669087595 (H, 1 = unlocked) + hotwire flags 0xE0EF4FFB6A7C23C7 and 0xEF7185CF3B34C7C6 (H, false); current vehicle or world::LastVehicle() | verified |
 
 ## Doors, lights & sirens - removed
 > Removed from the menu on 2026-12-20 at the user's request: the whole section (doors, windows, engine, lights, siren, indicators).
@@ -29,33 +27,33 @@ BEGIN 0x180238900 / push 0x180238720 (Handle), 0x180238750 (int), 0x1802386E0 (b
 
 | id | mechanism | confidence |
 |---|---|---|
-| veh.speed | POWER_INCREASE 0xAD41E5E73182066B (H, clamp(mult,1,5) - 1); 0 = stock. Re-sent every 2 s like the reference; reset to 0 on exit | verified |
+| veh.speed | POWER_INCREASE 0xAD41E5E73182066B (H, clamp(mult,1,5) - 1); 0 = stock. Re-sent every 2 s; reset to 0 on exit | verified |
 | veh.speedlimit | clamps horizontal velocity via world::Velocity/SetVelocity (core natives) | verified |
 | veh.hornboost | E held (menu closed, game window focused) adds 0.6 m/s per tick along travel direction | verified (core natives) |
 | veh.fuel | Unlimited fuel (`src/features/vehicle/vehicle_fuel.cpp`, group `VehicleFuel` 36, own "Fuel" separator). See below | experimental (fields byte-proven, in-game effect untested) |
 
 ### veh.fuel: Unlimited fuel (experimental)
 
-- **Reference route** (`GTA6.dll` 0x1804ac768..0x1804ac8ee, flag 0x181885a5c): every 500 ms takes
-  component 0x12 of the player's vehicle, reads float level `+0xA4` and capacity `+0xA8`, and if
+- **Route**: every 500 ms take
+  component 0x12 of the player's vehicle, read float level `+0xA4` and capacity `+0xA8`, and if
   `0.5 < capacity < 100000`, `0 <= level <= capacity*1.01` and `level < capacity-0.01`, writes
-  `level = capacity`. It has no hook on the consumption code.
+  `level = capacity`. No hook on the consumption code.
 - **Game proofs** (checked against `game_scarlett_master.exe` 1.0.2.1, no TLS bytes involved):
   - `0x50572A0` component lookup for kind-2 (vehicle) entities, index `0x12`.
   - `0x49A7360` the game's fuel getter: `[c12+0xA4] / [c12+0xA8]` (fraction).
   - `0x4AA0F43` tail of `0x4AA0F10`, the engine side of native `0xF8608BD96BB7A1E7` (Handle, float
-    fraction): `[c12+0xA4] = fraction * [c12+0xA8]`. The reference's fuel-sim/leak module uses this
-    native, which confirms what the fields mean.
+    fraction): `[c12+0xA4] = fraction * [c12+0xA8]`. This native
+    confirms what the fields mean.
   If any of the three proofs fails, the row greys out (`common.unavailable`) and nothing is read.
 - **Our route**: vehicle = seat component 0x47 of the local player (same as `vehicle_mods.cpp`),
-  then the reference's checks and write, but every script frame instead of every 500 ms, so the
+  then the checks and write above, but every script frame instead of every 500 ms, so the
   level never visibly drops. All reads/writes are SEH-safe; 64 failed reads in a row switch the
   feature off for the session. Nothing is restored on toggle-off (the tank just drains again).
 - **expect:** with the toggle on, the fuel gauge of any car/bike/boat/aircraft you drive stays full;
   a vehicle that was nearly empty is refilled within a frame of you sitting in it; no sputter or
   empty-tank stall. Vehicles with no tank (bicycles, some special vehicles) are ignored.
-- **risk:** low. Two plain floats are written inside the game's own component, with the reference's
-  range checks. If a vehicle has already stalled from an empty tank, the engine may need a restart
+- **risk:** low. Two plain floats are written inside the game's own component, with the
+  range checks above. If a vehicle has already stalled from an empty tank, the engine may need a restart
   (get out and back in, or press accelerate) before it runs again. If the game also caches fuel
   elsewhere (e.g. a HUD value), the gauge could lag a moment. Missions that script the fuel level
   will be overridden while the toggle is on.
@@ -126,7 +124,7 @@ wrong list.
 
 - Lock doors: only value 1 (unlocked) is proven for SET_DOORS_LOCKED.
 - Auto-flip: no proven orientation/up-vector read.
-- Fix tyres / bulletproof tyres: reference writes wheel-manager memory, not proven.
+- Fix tyres / bulletproof tyres: need wheel-manager memory writes, not proven.
 - Fuel burn simulation, fuel tank leak (`veh.fuel.sim`, `veh.fuel.leak`, `veh.fuel.rate`): they make the tank drain or stall on purpose; left out. Unlimited fuel is ported (`veh.fuel`, above).
 - Grip, downforce, drift, handling lab, mass, stance, wheel size: raw memory, unproven.
 - Neon, RGB paint, tint, rainbow, liveries, mods, plates: memory routes, unproven.

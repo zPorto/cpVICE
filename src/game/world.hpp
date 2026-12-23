@@ -81,7 +81,10 @@ bool Raycast(const Vec3& a, const Vec3& b, Vec3& hit, Handle* entity = nullptr, 
 // ---- law / time / weather (shared by several tabs) ----------------------------------------
 int WantedLevel();
 void SetWantedLevel(int stars);                     // 0 clears
-void ClockGet(int& h, int& m, int& s);
+// In-game calendar and time of day [any thread]: plain memory read of the game clock
+// (image+0xAB5CDC0, proven by the game's own read at RVA 0x5DCD46). False until proven/valid.
+struct Clock { int year, month, day, hour, minute, second, weekday; };   // month 1-12, weekday 0 = Sunday
+bool ClockRead(Clock& out);
 void ClockSet(int h, int m, int s);                 // ADVANCES the clock by h:m:s
 void ClockSetTime(int h, int m);                    // sets the time of day
 void SetWeather(uint32_t hash);                     // weather type hash (Joaat of e.g. "am_rain")

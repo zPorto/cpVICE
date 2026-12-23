@@ -3,14 +3,14 @@
 // keeps circled around the crime scene.
 // Mapping, proofs and what to expect: docs/features/heat.md.
 //
-// Route (ported from the reference trainer's "heatfx" module, re-proven on game 1.0.2.1):
+// Route (proven on game 1.0.2.1):
 //   1. native 0x0E31A388B1913533 (Handle ped, int 0)  -> appearance/identification clear
 //   2. native 0x6D738559B1B46693 (Handle ped)         -> the game's own "escaped" wanted clear
 //      (wanted component -> 0x5828B60(wanted, reason 5, 0))
 //   3. with no stars left: the game's full wanted reset functions on the player entity
 //      (law incident clear, wanted tables, HUD star reset)
 //   4. DELETE_INCIDENT 0x9551F511A302F0F2 (int id) for every live incident owned by the player
-//   5. a few wanted-component flags/timers the reference clears by hand
+//   5. a few wanted-component flags/timers cleared by hand
 // Every game function is byte-proven first; a failed proof skips that step (and logs it).
 // Raw game calls run under the game's native lock and inside an SEH guard (ent::Call).
 #include "../features.hpp"
@@ -54,7 +54,7 @@ constexpr uint32_t kRvaDelIncInner = 0x3EB66C0, kRvaPoolRes = 0xE4F370, kRvaInci
 constexpr uint32_t kRvaLawGlobal = 0xA951458, kRvaWantedPool = 0x99AAF70, kRvaVehWantedPool = 0x99AB138;
 constexpr uint32_t kRvaComp6DPool = 0x99AB288, kRvaLockObj = 0xAAD44E0;
 
-// Wanted component (index 0x4A on the player entity) - offsets the reference reads/clears.
+// Wanted component (index 0x4A on the player entity) - offsets read/cleared here.
 constexpr int kCompWanted = 0x4A;
 constexpr uint32_t kWStars = 0x5F2C, kWIdLevel = 0x5F84, kWTimer = 0x5F34;
 constexpr uint32_t kWFlag5E38 = 0x5E38, kWFlag5E74 = 0x5E74, kWFlagCC64 = 0xCC64;
@@ -279,7 +279,7 @@ Result DoClear(Handle ped, bool appearanceOnly, const char* why) {
     for (int i = 0; i < n; ++i) { native::Call(N::DELETE_INCIDENT, (int)ids[i]); ++r.deleted; }
   }
 
-  // 5. Remaining wanted fields the reference clears.
+  // 5. Remaining wanted fields to clear.
   if (w) {
     Clear<uint8_t>(w + kWFlag5E38, 0);
     AndMask<uint8_t>(w + kWFlag5E74, 0xF7);

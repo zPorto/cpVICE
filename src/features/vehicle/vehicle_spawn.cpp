@@ -2,7 +2,7 @@
 //
 // GTA VI has no script-visible CREATE_VEHICLE route we could prove, so this drives the game's
 // own cheat-code vehicle spawner (RVA 0x3011D30, the function the "spawn vehicle" cheats call
-// with a 64-bit model key) - the same route the reference trainer uses. Every function and
+// with a 64-bit model key). Every function and
 // global below is byte-proven against the game on first use, and cross-checked through the
 // spawner's own call sites; if anything differs the whole page is greyed out.
 // The spawner's first call is the game's once-per-session "cheat used" report (0x30119A0). Every
@@ -28,7 +28,7 @@ constexpr uint64_t SET_NEEDS_HOTWIRE_B = 0xEF7185CF3B34C7C6;  // (Handle, bool)
 constexpr uint64_t LOCK_HANDLER = 0x2DFE46C8D8A0DAA1;         // any handler that takes the native lock
 }  // namespace N
 
-// Curated from the reference trainer's vehicle name table (0x1808AA540): drivable vehicles only
+// Curated vehicle name table: drivable vehicles only
 // (no peds, props, trailers, LOD/damage variants). Names missing from this game build are
 // dropped at run time, so the list only ever shows models the game knows.
 const char* const kNames[] = {
@@ -326,7 +326,7 @@ bool Prove() {
   }
   if (ok) {
     // Native lock: taken from a native handler exactly as the core finds it, must agree with
-    // the RVA the reference uses and call the proven acquire function.
+    // the known RVA and call the proven acquire function.
     const uintptr_t h = (uintptr_t)native::Get(N::LOCK_HANDLER);
     ok = h && mem::Match(h, "56 57 53 48 83 EC 30 83 79 10 00 48 89 CE 78 ?? 48 8D 3D ?? ?? ?? ?? 48 89 F9 E8") &&
          mem::RelTarget(h + 0x10, 3, 7) == game::Rva(0xAAD44E0) && mem::CallTarget(h + 0x1A) == E.lock;

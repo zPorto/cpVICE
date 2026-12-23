@@ -2,9 +2,9 @@
 // Mechanism and status of every item: docs/features/weapon_handling.md.
 //
 // Two layers:
-//  * Natives (layout read from each game handler, values from the reference's own call sites):
+//  * Natives (layout read from each game handler, values from known call sites):
 //    accuracy floor, weapon tint index / RGB tint, flashlight, weapon visibility, held-gun damage.
-//  * Engine memory, reproduced from the reference trainer's "held weapon path": the weapon in the
+//  * Engine memory, the "held weapon path": the weapon in the
 //    local player's hand is found with two game functions (slot key 0x2533CE0, weapon lookup
 //    0xA1BA40), both byte-proven together with the leaf/tail they jump into. From that weapon
 //    object we reach its clip record (magazine), its weapon data (accuracy, camera shake, range,
@@ -212,7 +212,7 @@ struct Held {
   uint32_t clipSize = 0;
 };
 
-// Held weapon hash, read like the reference (component 0x4B, slot table at +0x1488).
+// Held weapon hash (component 0x4B, slot table at +0x1488).
 uint32_t HeldHash(uintptr_t comp) {
   uint8_t blk[0x12] = {};
   if (!mem::Read(comp + 0x1488, blk, sizeof blk)) return 0;
@@ -381,7 +381,7 @@ void HueRgb(float h, int& r, int& g, int& b) {
 void ApplyData(const Held& h) {
   const bool gun = h.Z && h.type == 2;
   // Accuracy record: [Y+0x68], hash at +0x20 must equal [Z+0x90]. Fields: +0x24 spread,
-  // +0x4C base inaccuracy, +0x50 recoil inaccuracy (reference 0x1805096a2 windows).
+  // +0x4C base inaccuracy, +0x50 recoil inaccuracy.
   if (R.acc && gun && (g_noSpread || g_noRecoil)) {
     const uintptr_t A = ent::RdPtr(h.Y + 0x68);
     const uint32_t accHash = ent::Rd<uint32_t>(h.Z + 0x90);
@@ -442,7 +442,7 @@ void ApplyData(const Held& h) {
     const float v = OrigF(h.Z + 0x12C);
     if (v >= 10.f && v < kFastBullet) WantF(h.Z + 0x12C, kFastBullet, h.hash, "bullet speed");
   }
-  // No damage falloff (reference wep.nofalloff, hit pipeline 0x1800cd300): weapon data Z+0xB8 (falloff
+  // No damage falloff: weapon data Z+0xB8 (falloff
   // distance, raised to >= 1000 when it reads 0..5000) and Z+0xFC (damage kept at the far end,
   // raised to >= 1.0 when it reads 0..10).
   if (gun && g_noFalloff) {
@@ -461,7 +461,7 @@ void ApplyData(const Held& h) {
   }
 }
 
-// Magazine: rounds in magazine at clip+0xC, carried at clip+0x10 (reference 0x18050a1d0).
+// Magazine: rounds in magazine at clip+0xC, carried at clip+0x10.
 void ApplyMagazine(const Held& h) {
   if (!h.clip || !(g_noReload || g_instReload)) return;
   const uint32_t carried = ent::Rd<uint32_t>(h.clip + 0x10, 0xFFFFFFFF);
@@ -476,7 +476,7 @@ void ApplyMagazine(const Held& h) {
 }
 
 void ApplyNatives(const world::Snapshot& s, const Held& h, bool haveHeld, uint64_t now) {
-  // Accuracy floor (player 0): 2.0 on, 0.0 to undo (reference values).
+  // Accuracy floor (player 0): 2.0 on, 0.0 to undo.
   if (R.nAcc) {
     if (g_playerAcc && (g_accState == 0 || now - g_accSent > 2000)) {
       native::Call(N::SET_PLAYER_ACCURACY_FLOOR, (uint8_t)0, 2.0f);

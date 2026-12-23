@@ -1,11 +1,12 @@
-// cpVICE launcher resources: app icon (assets/cpVICE.ico) and version info.
+// cpVICE launcher resources: app icon (assets/cpVICE.ico) and version info (src/core/version.hpp).
 #include <winver.h>
+#include "../src/core/version.hpp"
 
 1 ICON "..\\assets\\cpVICE.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,0,0
- PRODUCTVERSION 1,0,0,0
+ FILEVERSION CPV_VER_MAJOR,CPV_VER_MINOR,CPV_VER_PATCH,0
+ PRODUCTVERSION CPV_VER_MAJOR,CPV_VER_MINOR,CPV_VER_PATCH,0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
 BEGIN
@@ -15,8 +16,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "cpVICE launcher"
       VALUE "ProductName", "cpVICE"
-      VALUE "FileVersion", "1.0.0"
-      VALUE "ProductVersion", "1.0.0"
+      VALUE "FileVersion", CPV_VERSION
+      VALUE "ProductVersion", CPV_VERSION
       VALUE "OriginalFilename", "cpVICE.exe"
     END
   END

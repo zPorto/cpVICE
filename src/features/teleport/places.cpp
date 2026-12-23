@@ -1,6 +1,6 @@
 // cpVICE - Teleport tab and Progress tab.
-// Both are driven by the location table in data/locations.inc (world positions taken from the
-// reference trainer's data for game 1.0.2.1). Teleports run through world::Teleport, which
+// Both are driven by the location table in data/locations.inc (world positions for game
+// 1.0.2.1). Teleports run through world::Teleport, which
 // streams collision and probes the ground over several script ticks.
 #include "../features.hpp"
 #include <algorithm>

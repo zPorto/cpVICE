@@ -9,7 +9,7 @@ build/
 *.idx
 images.rc
 
-# Reference material (third-party binaries and dumps, not redistributable)
+# Local research material (third-party dumps, not redistributable)
 reference/
 
 # Editor / OS
@@ -17,3 +17,5 @@ reference/
 *.user
 Thumbs.db
 desktop.ini
+__pycache__/
+*.pyc
