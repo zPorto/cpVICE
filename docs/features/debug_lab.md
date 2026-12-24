@@ -77,6 +77,7 @@ While on, every *Sample every* ms (default 100) it reads the game data the train
 - *Who writes it?*: built, not tested in game. Expect `who writes 0x...: N instruction(s)` and one
   `game+0x... (n x, value v) rax=...` line per writer.
 
+
 ## Risks
 - Freeze writes game memory; a wrong pick can crash the game. Turn it off before saving.
 - Whole-memory searches read every writable byte of the game (several GB on a big save): a few

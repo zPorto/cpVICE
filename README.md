@@ -23,15 +23,15 @@ This produces `build\cpVICE.dll` (with the list pictures embedded) and `build\cp
    - **Close this window after loading** closes the launcher once the trainer is ready.
    - When a new version is out, **Update now and restart** downloads it, replaces both files and
      loads the trainer again (the release zip is checked against GitHub's checksum first).
-   - When it says **Ready: press F8**, the menu is available in game.
+   - When it says **Ready: press Insert** (or the key you chose), the menu is available in game.
    - **Open log** / **Settings folder** open `%LOCALAPPDATA%\cpVICE`.
    To target a specific process, pass its name: `cpVICE.exe larp.exe`.
-3. In game, press **F8**. If the launcher stays on "waiting for the game's graphics", check the log:
+3. In game, press **Insert**. If the launcher stays on "waiting for the game's graphics", check the log:
    the overlay writes a "still waiting for the game's draw queue" line every few seconds.
 
 | Action | Keyboard | Controller (Xbox / PlayStation) |
 |---|---|---|
-| Open / close | F8 (rebindable) | RB / R1 + D-Pad Right |
+| Open / close | Insert (rebindable) | RB / R1 + D-Pad Right |
 | Move | ↑ ↓ | D-Pad |
 | Change value | ← → | D-Pad ← → |
 | Type an exact value (any number row, e.g. money amounts) | Type digits, Enter applies, Esc cancels, Ctrl+V pastes | — |
@@ -59,12 +59,12 @@ that is switched on. **Hotkeys** shows every bind you have and lets you add, cha
 Any action, toggle or option can be bound: select it and press F11, or use Hotkeys → New hotkey.
 
 Working features use only natives and engine functions verified on this build (details in `docs/features/`):
-- **Player:** god mode, infinite health, no fall damage, no ragdoll, unlimited stamina (also stops gym and activity bars from draining), infinite breath; bullet, fire, explosion, melee and electric proofs; never wanted, clear wanted level, set wanted level; clean blood & dirt, get unstuck; heal, refill armour, infinite armour, can't be grabbed, wetness, stamina drain/regen; infinite items & consumables (Zombix, kits, lockpicks, lures...); clear leftover heat (police identification + map search circles), never identified; stats & daily activities (muscle, cardio, focus levels; complete today's workouts, experimental).
+- **Player:** god mode, infinite health, no fall damage, no ragdoll, unlimited stamina (also stops gym and activity bars from draining), infinite breath, infinite focus (experimental), never hungry (experimental); bullet, fire, explosion, melee and electric proofs; never wanted, clear wanted level, set wanted level; clean blood & dirt, get unstuck; heal, refill armour, infinite armour, can't be grabbed, wetness, stamina drain/regen; infinite items & consumables (Zombix, kits, lockpicks, lures...); clear leftover heat (police identification + map search circles), never identified; stats & daily activities (muscle, cardio, focus levels; complete today's workouts, experimental).
 - **Money:** cash, bank, stash and total balances; add, set and transfer cash/bank/stash with preset or typed amounts (through the game's own routines, so story caps apply); unlimited bank cap; mailbox cash sweep; earnings multiplier, ATM anywhere, free shopping, sell-price multiplier, no fees, stack uncap, sell all valuables, enterprises, re-loot, rich NPC pockets; give 37 items.
 - **Weapons:** 110 weapons you can search and filter by kind; refill ammo, keep ammo full, keep grenades; damage multiplier and one-hit kills; 8 saved loadouts. Handling: no spread, no recoil, full auto, rapid fire, no sway, instant bullets, range, no falloff, no reload, instant reload, instant swap, unlimited carry, no melee flinch, accuracy, per-gun damage, tint/RGB/rainbow, flashlight, invisible weapon.
 - **Movement:** noclip with speed, super jump, air jump, walk on water surface, deep dive.
 - **Teleport:** to waypoint (F5), auto-teleport to waypoint, to crosshair, into or bring your last car, copy or enter coordinates, go back, saved positions (kept between sessions), 985 places.
-- **Vehicle:** spawn any of ~300 vehicles (search A to Z or by type, spawn inside, unlocked, delete spawned); indestructible vehicle, seatbelt, boost (Num 9), instant stop (Num 3), hop; repair, auto repair, flip, boats don't sink, clean, unlock; power multiplier, speed limit, horn boost, bulletproof tyres, fix tyres, unlimited fuel. Handling (top speed, drag, drift, mass, drivetrain, steering, downforce...), wheels, look (lights, tint, neon, dirt), mod shop (parts, max/random upgrades), paint, livery, plates.
+- **Vehicle:** spawn any of ~300 vehicles (search A to Z or by type, spawn inside, unlocked, delete spawned); indestructible vehicle, seatbelt, boost (Num 9), instant stop (Num 3), hop; repair, auto repair, flip, boats don't sink, clean, unlock; power multiplier, speed limit, horn boost, bulletproof tyres, fix tyres, infinite nitro and fit nitro kit (experimental), unlimited fuel. Handling (top speed, drag, drift, mass, drivetrain, steering, downforce...), wheels, look (lights, tint, neon, dirt), mod shop (parts, max/random upgrades), paint, livery, plates.
 - **Car theft:** unlock or enter the vehicle you aim at (ray + centre-line fallback), unlock or warp into the nearest one, no break-in needed, lock doors, make a vehicle yours, trackers (info, remove, auto remove), police look, primary personal vehicle, free impound reclaim.
 - **World:** set time, skip 1 hour, lock time, 25 weather types with lock, slow motion, traffic & crowd density.
 - **Progress:** banks & safe codes, jewellers, pawn shops & fences, contract cars with lock codes, lockups, labs/terminals/clues, illegal operations, activities. Each one either sets a GPS route or teleports you there.

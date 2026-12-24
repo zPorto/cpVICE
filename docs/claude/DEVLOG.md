@@ -6,6 +6,85 @@ re-researched.
 
 ---
 
+## 2026-12-24 (7) - v1.2.0 released
+User test of round 6: the daily workouts and the level-up work; the ring count was wrong. New request: Never hungry.
+- `stats.cpp`: 3 workouts fill the ring (was 5), learns both ways from real workouts; useless max-health log removed.
+- Never hungry: `pl.hunger` (player.cpp) -> `stats::KeepFed` moves the last-meal entry (type 9) to now each game hour.
+- Full build PASS. Not tested in game: Never hungry, the corrected ring count, Infinite nitro / Fit nitro kit (proofs ok).
+Learned: levels raised by the trainer stick live; type 9 = last meal, type 8 = last rest. Table in `stats.md`.
+Open (fitness, next session): workouts per ring at LVL 1-2 and for Lucia; ring still at 4 o'clock after the level-up;
+max health after a trainer level-up; Focus points are owned by a script (writes revert), so no Focus credit.
+Release: no `gh` here; GitHub REST API. Tag `vX.Y.Z`, asset `cpVICE-vX.Y.Z-win64.zip` with dll + exe at the zip root
+(the launcher updater needs both), body = the CHANGELOG section.
+
+## 2026-12-24 (6) - v1.2.0 round 6
+User: the "+X%" message is not needed. Wanted: *Complete today's workouts* progresses and levels up like real
+workouts, or warns when the level-up is not possible.
+- `stats.cpp`: ring per stat (default 5 workouts, learns a smaller number), level-up on the credit that fills it, check
+  after 4 s with a clear message (`CheckLevels`), row `stats.ring`, Lucia's LVL 5 readable (it made the data "not found").
+- `debug/calltrace.cpp` removed (only served the "+X%" search); entries (1)-(5) below describe it.
+Learned: levels written by the trainer survive save + restart; credits count for the game's own level-up. See `stats.md`.
+Open: does the level-up stick live (`stats: ... check:` lines), does max health follow, workouts needed at LVL 1-2.
+
+## 2026-12-24 (5) - v1.2.0 round 5 (NOT committed; waiting for the user's in-game test)
+User test of round 4: the two set messages (0xA50E1864) were posted again without a fault; no "+X%". Ruled out.
+- `lab.replay` and its code removed again.
+- `calltrace.cpp`: keeps calls by new arguments instead of by rare native; 32 bytes behind every pointer; 6 s after.
+Learned: what is ruled out is listed in `stats.md` ("+X%" section); do not check those again.
+Open: "+X%" call still unknown.
+
+## 2026-12-24 (4) - v1.2.0 round 4 (NOT committed; waiting for the user's in-game test)
+User recording of a real set (`S+0x20` 40 -> 80, screenshot: "Treino de Força +14%"): no call carried 14 or a text.
+- `calltrace.cpp`: saves whole script messages (type, size, bytes) and 32 bytes behind pointers of rare calls.
+- New Debug lab row `lab.replay` *Repeat last workout message*: posts the set's messages again (experiment).
+Learned:
+- Native `0x9B712EB409038D31` (RVA 0x4465250; data, class, 0) posts a script message through
+  `0x12CB120(u32 type, data, u16 size)`; type = `[[class+0x10]&~7]+0x18`, size = u16 `+0x70`. It ran twice in the
+  whole session, both 47 ms before the change: best candidate for "+X%", not proven. `0xE220C2324E227F3C`
+  (RVA 0x4465310) is the same sender, used all the time.
+- 40 / 280 = 14.3 %, so the percentage may be progress added / progress needed (280 is a guess).
+- UI event 0xD1 got (0, exercise, 154 then 184, 1) in two sets: not the percentage.
+Open: message type and layout; then call it from `CompleteToday`.
+
+## 2026-12-24 (3) - v1.2.0 round 3 (NOT committed; waiting for the user's in-game test)
+User test of round 2 (log 15:35-15:40): `focus:` meter + tracking ready, drain held at 0; `vehfuel: tank 1 of 1
+held full (49.267 -> 50.000)`; nitro proofs ok but the toggle was off (not tested). Call trace ran, but its
+160-line cap cut off everything after the training change.
+- Default menu key is Insert (`ui_internal.hpp`); saved keys are kept. Welcome toast (`ui::MenuKeyName`) and
+  launcher (`MenuKeyName`, reads settings.ini) show the real key instead of a fixed "F8".
+- Call trace: writes `calls.txt`, no line cap, 1 s before to 5 s after, UI event natives always kept.
+Learned:
+- UI event id = 0x94 + (type slot - 0x856A8F4) / 0x38. Native -> event -> listener map made for
+  0x445F000..0x4470000; the "+X%" event is still not identified (see `stats.md`).
+
+## 2026-12-24 (2) - v1.2.0 round 2 (NOT committed; waiting for the user's in-game test)
+Request: make Unlimited fuel hold the real fuel value.
+- `vehicle/vehicle_fuel.cpp` rewritten: holds level = capacity on every petrol tank record (component 0x12,
+  count `+0xC4`, array `+0xC8`, stride 0x14, capacity +0, level +4). Found through the vehicle definition block
+  with `fPetrolTankVolume` / `fPetrolConsumptionRate` and the engine update `0x49AC0`.
+- Full build PASS, no warnings; the four proofs and the lookup target checked against the game file.
+  DLL 4,455,424 B. Not tested in game.
+
+## 2026-12-24 - v1.2.0 round 1 (NOT committed; waiting for the user's in-game test)
+Request: Infinite focus (R3 + L3), infinite nitro, and the missing "+X%" message after the daily workouts.
+Full build PASS, no warnings. All new proofs checked against the game file with a script. DLL 4,454,400 B,
+exe 301,568 B. Nothing tested in game.
+
+Done:
+- `player/focus.cpp` (`pl.focus`): meter natives on slots 0/1 every tick + seven tracking drain floats held at 0.
+- `vehicle/vehicle_nitro.cpp` (`veh.nitro`, `veh.nitro.fit`): infinite flag + refill; fit the kit.
+- `debug/calltrace.cpp`: with Discover on, logs rare script native calls around each training change.
+- Version 1.2.0, docs, README, CHANGELOG.
+
+Learned:
+- Component 0x12 `+0xA0/+0xA4/+0xA8` is the nitro tank (the engine update refills it), so the old `veh.fuel`
+  never touched fuel. The petrol tanks are the array at `+0xC4/+0xC8` (see round 2 and `vehicle.md`).
+- Focus tracking object, rate function and script native-call site: see `focus.md`, `debug_lab.md`.
+
+Open:
+- "+X%" message: NOT fixed. Needs a log of a real set with Discover on (`calls:` lines); map the handler RVA
+  to its native, prove it, then call it from `CompleteToday`.
+
 ## 2026-12-23 (3) — v1.1.0 release
 User test 5 and go-ahead: last test run; commit, push and publish v1.1.0 with a changelog of what works
 (experimental items labelled, work in progress left out).

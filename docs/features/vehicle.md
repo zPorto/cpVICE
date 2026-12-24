@@ -32,37 +32,52 @@ argument values from known call sites. All run on the script thread.
 | veh.hornboost | E held (menu closed, game window focused) adds 0.6 m/s per tick along travel direction | verified (core natives) |
 | veh.fuel | Unlimited fuel (`src/features/vehicle/vehicle_fuel.cpp`, group `VehicleFuel` 36, own "Fuel" separator). See below | experimental (fields byte-proven, in-game effect untested) |
 
-### veh.fuel: Unlimited fuel (experimental)
+### veh.nitro / veh.nitro.fit: Infinite nitro, Fit nitro kit (v1.2.0, experimental)
+Source `src/features/vehicle/vehicle_nitro.cpp`, group `VehicleNitro` 37. **Status:** proofs checked
+against the game file; not tested in game yet.
+- **Fields** (vehicle component 0x12): infinite flag byte `+0xA0`, level `+0xA4`, capacity `+0xA8` (0 = no kit).
+- **Natives**: `0xF8D9720AB9633C40` (H, int part) fits a part, `0x587B20F4` = nitro kit;
+  `0xF8608BD96BB7A1E7` (H, float fraction) sets the level; `0xB45E11C68DBF9030` (H, bool) sets the flag;
+  `0xCAC43A3DF62352DD` (H) -> bool, capacity > 0.
+- **Infinite nitro**: every script tick, on the vehicle you sit in, sets the flag if the game had it off and
+  refills when the level is below capacity. The flag is cleared when switched off, on leaving the vehicle
+  and at unload (only if we set it). Without a tank nothing is written; a message points to the kit row.
+- **Fit nitro kit**: calls the fit native, waits up to 2 s for a tank, then fills it. The kit is not removed.
+- **expect:** on a car with the kit, the game's own nitro button works and never runs dry.
+- **risk:** low for the toggle. The kit is a real modification: on an owned vehicle it may be saved. The kit
+  model may look different or be missing on cars the game never meant to have one.
+- **log lines:** `nitro: route ready|OFF (kit, level, infinite, tank)`,
+  `nitro: vehicle <model> level x capacity y infinite n`, `nitro: refilled x -> y (logged once per vehicle)`,
+  `nitro: kit fitted (level x, capacity y)`, `nitro: the kit did not take on this vehicle (model ...)`,
+  `nitro: infinite flag cleared`.
 
-- **Route**: every 500 ms take
-  component 0x12 of the player's vehicle, read float level `+0xA4` and capacity `+0xA8`, and if
-  `0.5 < capacity < 100000`, `0 <= level <= capacity*1.01` and `level < capacity-0.01`, writes
-  `level = capacity`. No hook on the consumption code.
-- **Game proofs** (checked against `game_scarlett_master.exe` 1.0.2.1, no TLS bytes involved):
-  - `0x50572A0` component lookup for kind-2 (vehicle) entities, index `0x12`.
-  - `0x49A7360` the game's fuel getter: `[c12+0xA4] / [c12+0xA8]` (fraction).
-  - `0x4AA0F43` tail of `0x4AA0F10`, the engine side of native `0xF8608BD96BB7A1E7` (Handle, float
-    fraction): `[c12+0xA4] = fraction * [c12+0xA8]`. This native
-    confirms what the fields mean.
-  If any of the three proofs fails, the row greys out (`common.unavailable`) and nothing is read.
-- **Our route**: vehicle = seat component 0x47 of the local player (same as `vehicle_mods.cpp`),
-  then the checks and write above, but every script frame instead of every 500 ms, so the
-  level never visibly drops. All reads/writes are SEH-safe; 64 failed reads in a row switch the
-  feature off for the session. Nothing is restored on toggle-off (the tank just drains again).
-- **expect:** with the toggle on, the fuel gauge of any car/bike/boat/aircraft you drive stays full;
-  a vehicle that was nearly empty is refilled within a frame of you sitting in it; no sputter or
-  empty-tank stall. Vehicles with no tank (bicycles, some special vehicles) are ignored.
-- **risk:** low. Two plain floats are written inside the game's own component, with the
-  range checks above. If a vehicle has already stalled from an empty tank, the engine may need a restart
-  (get out and back in, or press accelerate) before it runs again. If the game also caches fuel
-  elsewhere (e.g. a HUD value), the gauge could lag a moment. Missions that script the fuel level
-  will be overridden while the toggle is on.
-- **log lines** (`%LOCALAPPDATA%\cpVICE\log.txt`):
-  - `vehfuel: route ready (getter ok, setter ok, component ok)` or `vehfuel: route OFF (... MISMATCH ...)`
-  - `vehfuel: holding tank full (<level> -> <capacity>)` once per vehicle when it first tops up
-  - `vehfuel: no fuel tank on this vehicle (capacity <x>)` / `vehfuel: vehicle 0x... has no fuel component`
-  - `vehfuel: level <x> outside tank <y> - left alone`
+### veh.fuel: Unlimited fuel (experimental, rewritten for v1.2.0)
+**Status:** proofs checked against the game file; not tested in game yet. Up to v1.1.0 this row held
+`+0xA4/+0xA8`, which is the nitro tank, so it never affected fuel.
+
+- **Fields**: petrol tanks are an array in vehicle component 0x12: count `+0xC4`, pointer `+0xC8`, 0x14 bytes
+  per tank: capacity `+0`, level `+4`, leak floor (fraction) `+8`, leak rate `+0xC`, may leak `+0x10`,
+  "level went up" flag `+0x11`.
+- **How the game uses them**: RVA `0x7663B0` creates the tank from the vehicle's `fPetrolTankVolume` (often
+  with a random starting level); `0x49AC0` burns it every frame (`fPetrolConsumptionRate`, or the per-vehicle
+  value at `+0x90` when that is >= 0); `0x191DA0` is the "out of petrol" test.
+- **Route**: every script tick, each tank of the vehicle you sit in gets level = capacity. Written directly:
+  the game's setter would raise the "level went up" flag, and native `0x6B5AE56CDDA2D72A` (H, float fraction)
+  sets the leak floor, not the level.
+- **Proofs**: `0x4E68600` (sum of levels / sum of capacities: record layout), `0x4A980` (level setter),
+  `0x4AA1354` (tank count and pointer from component 0x12), `0x50572A0` (component lookup). If any fails, the
+  row greys out.
+- **expect:** the tank fills as soon as you sit in the vehicle and stays full, also with a leaking tank.
+- **risk:** low, one float per tank with range checks. An engine that already died from an empty tank may need
+  a restart. Missions that rely on running out of petrol are overridden while it is on. Vehicles without a
+  petrol tank (bicycles, probably electric cars) are left alone.
+- **log lines:**
+  - `vehfuel: petrol route ready|OFF (record, level, component, tank list)`
+  - `vehfuel: tank 1 of 1 held full (x -> y)` once per vehicle
+  - `vehfuel: no petrol tank on this vehicle (count n)` / `vehfuel: vehicle 0x... has no fuel component`
+  - `vehfuel: tank n level x capacity y not plausible - left alone`
   - `vehfuel: 64 failed reads in a row - unlimited fuel switched off for this session`
+- `+0xB0/+0xB4` in the same component is a third meter that refills by itself while driving; not fuel.
 
 ## Spawner (`veh.x.spawn`, restored 2026-12-20)
 Vehicle tab > Spawn vehicle. "All vehicles" (A to Z, type to search) and then one list per type
@@ -134,6 +149,6 @@ wrong list.
 - Vehicle weapons, mines, ramp/plow, kamikaze, ghost, eject nearby, traffic/race nerf, vehicle rain: chaotic.
 - Smash windows, rip doors: destructive, low value.
 - Vehicle fly, drive on water, autopilot/wander: unproven.
-- Nitrous, manual gears, burnout, audio swap, backfire: unproven.
+- Manual gears, burnout, audio swap, backfire: unproven.
 - Mud/wet/wear, decal wash: unproven.
 - spawn.veh.rebuild / studio / primary colour presets: memory routes.

@@ -376,9 +376,9 @@ bool Init(IDXGISwapChain3* sc) {
     wchar_t name[64];
     swprintf_s(name, L"Local\\cpVICE.menu.%lu", GetCurrentProcessId());
     if (!g_readyEvent) g_readyEvent = CreateEventW(nullptr, TRUE, FALSE, name);
-    if (g_readyEvent) SetEvent(g_readyEvent);  // the injector shows "press F8" from here on
+    if (g_readyEvent) SetEvent(g_readyEvent);  // the injector shows "Ready: press <key>" from here on
   }
-  ui::NotifyKey("ui.welcome", "F8");
+  ui::NotifyKey("ui.welcome", ui::MenuKeyName().c_str());
   return true;
 }
 

@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.2.0 (2026-12-24)
+
+### New
+- **Infinite focus** (Player > Survival, experimental): focus (R3 + L3) never runs out, and targets
+  you keep in focus don't fade when they move.
+- **Never hungry** (Player > Survival, experimental): keeps Jason and Lucia fed, so hunger never slows your
+  health recovery. You can still eat, and hunger comes back normally when you turn it off.
+- **Infinite nitro** (Vehicle > Driving aids, experimental): the nitro of the vehicle you're in never
+  runs out. Use it with the game's own nitro button.
+- **Fit nitro kit** (Vehicle > Driving aids, experimental): fits the game's nitro kit to the vehicle
+  you're in and fills it. Not every vehicle can take one, and on a vehicle you own it may be saved.
+
+### Changed
+- The menu now opens with **Insert** by default instead of F8. If you already used cpVICE, your saved
+  key stays as it is; change it in Settings. The launcher and the welcome message show your key.
+- **Complete today's workouts** (experimental) now also raises your Strength or Cardio level when the level ring
+  is full, and tells you how many workouts are left. If the game doesn't accept the level-up, you get a message
+  saying what to do. A new row shows your workouts to the next level.
+
+### Fixed
+- Training stats were not found when Lucia had Muscle level 5.
+- **Unlimited fuel** had no effect on fuel. It now keeps the vehicle's real fuel tank full (experimental).
+
 ## v1.1.0 (2026-12-23)
 
 ### New

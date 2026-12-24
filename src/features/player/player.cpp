@@ -44,6 +44,14 @@ CPV_STRINGS(kStrings) = {
     {"pl.stamina.d", "Sprint, swim and climb without getting tired. The bars of hold and button-mash activities (gym lifts and other workouts) also stop draining.",
      "Corra, nade e escale sem se cansar. As barras de atividades de segurar ou apertar botões (levantamento na academia e outros treinos) também param de cair.",
      "Corre, nada y escala sin cansarte. Las barras de actividades de mantener o pulsar botones (pesas en el gimnasio y otros entrenamientos) también dejan de bajar."},
+    {"pl.focus", "Infinite focus", "Foco infinito", "Enfoque infinito"},
+    {"pl.focus.d", "Focus (R3 + L3) never runs out: its meter stays full, and targets you keep in focus don't fade when they move. Experimental.",
+     "O foco (R3 + L3) nunca acaba: a barra fica cheia e os alvos que você mantém em foco não somem quando se movem. Experimental.",
+     "El enfoque (R3 + L3) nunca se acaba: la barra se mantiene llena y los objetivos que mantienes enfocados no se pierden al moverse. Experimental."},
+    {"pl.hunger", "Never hungry", "Nunca com fome", "Sin hambre"},
+    {"pl.hunger.d", "Keeps Jason and Lucia fed, so the game never says you are hungry and your health recovers normally. It works as if you had just eaten, renewed every in-game hour. You can still eat. When you turn it off, hunger comes back after the usual time. Experimental.",
+     "Mantém Jason e Lucia alimentados: o jogo nunca diz que você está com fome e a vida se recupera normalmente. Funciona como se você tivesse acabado de comer, renovado a cada hora do jogo. Você ainda pode comer. Ao desligar, a fome volta depois do tempo normal. Experimental.",
+     "Mantiene a Jason y Lucía alimentados: el juego nunca dice que tienes hambre y la salud se recupera con normalidad. Funciona como si acabaras de comer, renovado cada hora del juego. Aún puedes comer. Al apagarlo, el hambre vuelve tras el tiempo normal. Experimental."},
     {"pl.sec.proofs", "Protection", "Proteção", "Protección"},
     {"pl.proof.bullet", "Bulletproof", "À prova de balas", "Antibalas"},
     {"pl.proof.bullet.d", "Bullets do you no harm.", "Balas não te causam dano.", "Las balas no te hacen daño."},
@@ -78,7 +86,7 @@ CPV_STRINGS(kStrings) = {
     {"pl.msg.wanted", "Wanted level set to %d.", "Nível de procurado definido para %d.", "Nivel de búsqueda fijado en %d."},
 };
 
-bool g_god = false, g_infHealth = false, g_noFall = false, g_noRagdoll = false, g_stamina = false, g_breath = false;
+bool g_god = false, g_infHealth = false, g_noFall = false, g_noRagdoll = false, g_stamina = false, g_focus = false, g_breath = false, g_fed = false;
 bool g_proofBullet = false, g_proofFire = false, g_proofExplosion = false, g_proofMelee = false;
 bool g_never = false;
 int g_wanted = 2;
@@ -164,6 +172,8 @@ void Tick() {
   // Every frame: a fast drain (strength activities) never shows between refills.
   if (g_stamina) native::Call(N::SET_PED_STAMINA_FULL_FRACTION, ped, 1.0f);
   qte::HoldBars(g_stamina);     // hold / mash prompt bars (activity_bars.cpp)
+  focus::Hold(g_focus, ped);    // focus meter and tracked targets (focus.cpp)
+  stats::KeepFed(g_fed);        // last meal time (stats.cpp)
   if (g_breath && Due(A.tBreath, now, 100)) world::SetBreath(100.f);
   if (g_never && Due(A.tNever, now, 500)) native::Call(N::SET_PLAYER_WANTED_LEVEL, ped, 0);
 }
@@ -178,6 +188,8 @@ void RestoreAll() {
   }
   world::SetGodHint(false);
   qte::HoldBars(false);
+  focus::Release();
+  stats::KeepFed(false);
   A = Applied{};
 }
 
@@ -204,7 +216,9 @@ CPV_GROUP(Player, 5) {
   p.Toggle("pl.nofall", &g_noFall).When(ready, "ui.notready");
   p.Toggle("pl.noragdoll", &g_noRagdoll).When(ready, "ui.notready");
   p.Toggle("pl.stamina", &g_stamina).When(ready, "ui.notready");
+  p.Toggle("pl.focus", &g_focus).When([] { return focus::Ready(); }, "common.unavailable");
   p.Toggle("pl.breath", &g_breath).When(ready, "ui.notready");
+  p.Toggle("pl.hunger", &g_fed).When([] { return stats::Proven(); }, "common.unavailable");
 
   p.Separator("pl.sec.proofs");
   p.Toggle("pl.proof.bullet", &g_proofBullet).When(ready, "ui.notready");

@@ -24,7 +24,15 @@ uintptr_t Values();           // the health values block (+0x38 max, +0x40 curre
 uintptr_t Record();           // the health record (+0xA8 state), 0 if unknown
 }  // namespace cpv::health
 
+namespace cpv::focus {  // player/focus.cpp
+bool Ready();                 // at least one half (meter / tracking) is proven. Any thread.
+void Hold(bool on, Handle ped);   // every script tick: meter full and tracked targets kept while on
+void Release();               // put the tracking values back (unload)
+}  // namespace cpv::focus
+
 namespace cpv::stats {  // player/stats.cpp
 uintptr_t SkillsBlock();      // training data of the character you play, 0 until found
 void Locate();                // look it up now if it is not known yet (memory search in the background)
+bool Proven();                // game functions and clock not refused. Any thread.
+void KeepFed(bool on);        // Never hungry: the last meal of both characters stays recent while on. Any thread.
 }  // namespace cpv::stats

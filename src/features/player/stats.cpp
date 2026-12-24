@@ -9,7 +9,7 @@
 //    (0-based, LVL 1..4) are Muscle +0x1C, Cardio +0x28, Focus +0x34; workout counters Muscle
 //    +0x20/+0x24 (progress, sessions), Cardio +0x2C/+0x30, Focus points +0x38; timer list [S+0x70]
 //    {u32 time, u32 type} (seen: 0/1 cardio/strength pending, 2 strength +12 h, 3/4 strength/cardio
-//    done today +16 h, 8/9/10 meals). No pointer path is known yet: we remember the
+//    done today +16 h, 9 last meal = the time you ate, 8 last rest). No pointer path is known yet: we remember the
 //    address between sessions, look next to the other character, and otherwise search memory
 //    (nearest regions first, in place, stopping as soon as both are verified).
 //  * Level getter RVA 0x2ACABB0 int(charHash, skillHash) = the game's UI data store query.
@@ -57,7 +57,12 @@ constexpr uintptr_t kDefaultHint = 0x174BE8E50;  // where the first in-game test
 
 struct Skill { const char* name; uint32_t hash, off; };
 constexpr Skill kSkills[3] = {{"muscle", 0xBA36579A, 0x1C}, {"cardio", 0x151FA137, 0x28}, {"focus", 0xE391E9E5, 0x34}};
-constexpr int kLevels = 4;
+constexpr int kLevels = 4;                   // what the trainer sets; a story mission can take Lucia's Muscle to 5
+constexpr int kLevelsRead = 5;
+// Workouts that fill the level ring. Measured on the game's own ring: 3 (LVL 3, Muscle and Cardio); used
+// for every level until the game does otherwise (ReadRing).
+constexpr int kNeedDefault = 3, kNeedMin = 2, kNeedMax = 6;
+constexpr uint64_t kLevelCheckMs = 4000;
 constexpr uint32_t kDeadlineSpan = 0xE100;   // 16 in-game hours: what the game adds after a session
 constexpr int kFocusMax = 100000;
 
@@ -85,6 +90,15 @@ int g_expect[2][3];
 uintptr_t g_hint = kDefaultHint;             // under g_mx
 
 // focusSet: points to write (-1 none); focusAdd: points to add.
+int g_need[2][kLevels] = {{kNeedDefault, kNeedDefault, kNeedDefault, kNeedDefault},
+                          {kNeedDefault, kNeedDefault, kNeedDefault, kNeedDefault}};   // [muscle, cardio][level]
+std::atomic<int> g_ring[2];                  // workouts in the ring of the current character, -1 unknown
+std::atomic<int> g_ringNeed[2];              // 0 = highest level
+// A level change is checked a few seconds later: does the training data keep it, does the game report it?
+struct LevelCheck { uint64_t at = 0, wrote = 0; int want = 0, before = 0, sessions = -1; };   // sessions: put back if it reverts
+LevelCheck g_check[2][3];
+uint64_t g_credit[2][2] = {};                // when we last credited a workout [char][muscle, cardio]
+
 struct Pending { int level[2][3]; bool daily[2]; int focusSet[2], focusAdd[2]; bool any; };
 Pending g_pend{};
 
@@ -134,7 +148,7 @@ int GetLevel(int c, int k) {
   uint64_t r = 0;
   if (!ent::Invoke(g_getLevel, &r, (uint64_t)kChars[c].hash, (uint64_t)kSkills[k].hash)) return -1;
   const int v = (int)(int32_t)(uint32_t)r;
-  return v >= 0 && v < kLevels ? v : -1;
+  return v >= 0 && v < kLevelsRead ? v : -1;
 }
 
 void ReadLevels() {
@@ -164,7 +178,7 @@ uintptr_t SkillsOf(uintptr_t n) { return ent::RdPtr(n + 0x50); }
 bool LevelsOk(uintptr_t s, int out[3]) {
   for (int k = 0; k < 3; ++k) {
     const uint32_t v = mem::GetOr<uint32_t>(s + kSkills[k].off, 0xFFFFFFFF);
-    if (v >= (uint32_t)kLevels) return false;
+    if (v >= (uint32_t)kLevelsRead) return false;
     if (out) out[k] = (int)v;
   }
   return true;
@@ -331,7 +345,8 @@ void Announce(int c, int k, int level) {
   native::Call(kNatLevelEvent, (int32_t)kChars[c].hash, (int32_t)kSkills[k].hash, (int32_t)level);
 }
 
-void SetLevelNow(int c, int k, int level, uintptr_t n) {
+// sessions >= 0: this is the level-up of a full ring; that many workouts go back in if it does not stick.
+void SetLevelNow(int c, int k, int level, uintptr_t n, int sessions = -1) {
   const uintptr_t s = SkillsOf(n);
   const int before = (int)mem::GetOr<uint32_t>(s + kSkills[k].off, 0xFFFFFFFF);
   if (before != level) Put32(s + kSkills[k].off, (uint32_t)level, "level");
@@ -339,7 +354,8 @@ void SetLevelNow(int c, int k, int level, uintptr_t n) {
   const int after = GetLevel(c, k);
   g_level[c][k] = after;
   Log("stats: %s %s save level %d -> %d (LVL %d/%d), event raised, game now reads LVL %d%s", kChars[c].name,
-      kSkills[k].name, before, level, level + 1, kLevels, after + 1, after == level ? "" : " - THE GAME DID NOT FOLLOW");
+      kSkills[k].name, before, level, level + 1, kLevels, after + 1, after == level ? "" : " (checked again in 4 s)");
+  g_check[c][k] = {NowMs() + kLevelCheckMs, NowMs(), level, before, sessions};
 }
 
 // ---- today's workouts (what the game itself writes when a workout finishes) ----------------------
@@ -394,15 +410,76 @@ struct DeadlineList {
   }
 };
 
-// ---- why the level circle is not moved -------------------------------------------------------------
-// v1.1.0 test 3/4: the circle, the "+X%" banner and the level-up belong to a game script. The hardware
-// write watch caught that script (script interpreter store at RVA 0x3DE551C, "[ptr + u8] = int", ptr =
-// S+8) rewriting S+0x38 from its own variable about every 1.5 s; raising the level event after writing
-// S left the game's own level reading unchanged ("THE GAME DID NOT FOLLOW"). S is the script's output,
-// not its state, so only the done-today marks and the session counters are written here.
-// Marks today's session done for Strength (k 0) or Cardio (k 1) of character c (fitness app) and counts
-// it in S. Returns false if it was already done today (its 16-hour entry is still running) or nothing
-// could be written.
+// ---- the level ring ------------------------------------------------------------------------------
+// The ring is S+0x24 / S+0x30 (workouts since the last level) out of g_need. When a real workout fills it
+// the game raises the level and sets progress and workouts to 0 (test 3); workouts credited here counted
+// for that. A credit that fills the ring does the same writes, then CheckLevels looks whether they stuck.
+void SaveNeed() {
+  std::string t;
+  for (const auto& row : g_need) for (int v : row) t += std::to_string(v) + " ";
+  ui::WriteText(L"stats_workouts.txt", t);
+}
+void LoadNeed() {
+  std::string t;
+  if (!ui::ReadText(L"stats_workouts.txt", t)) return;
+  int v[8];
+  if (sscanf_s(t.c_str(), "%d %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) != 8) return;
+  for (int i = 0; i < 8; ++i) if (v[i] >= kNeedMin && v[i] <= kNeedMax) g_need[i / 4][i % 4] = v[i];
+}
+
+// Updates the ring rows, and learns from real workouts (not ours) when a level needs fewer or more than assumed.
+void ReadRing(int c, uintptr_t s, uint64_t now) {
+  static uintptr_t last = 0;
+  static int level[2], sessions[2];
+  for (int k = 0; k < 2; ++k) {
+    const int lv = (int)mem::GetOr<uint32_t>(s + kSkills[k].off, 0xFF), se = (int)mem::GetOr<uint32_t>(s + kWorkout[k].sessions, 0xFFFF);
+    if (lv >= kLevelsRead || se > 1000) { g_ring[k] = -1; continue; }
+    if (s == last && lv == level[k] + 1 && lv < kLevels && se == 0 && sessions[k] > 0 && now - g_check[c][k].wrote > 10000) {
+      int& need = g_need[k][level[k]];
+      Log("stats: the game raised %s to LVL %d after %d workouts (assumed %d)", kSkills[k].name, lv + 1, sessions[k] + 1, need);
+      if (sessions[k] + 1 < need && sessions[k] + 1 >= kNeedMin) { need = sessions[k] + 1; SaveNeed(); }
+    } else if (s == last && lv == level[k] && lv < kLevels - 1 && se == sessions[k] + 1 && se >= g_need[k][lv] &&
+               se < kNeedMax && now - g_credit[c][k] > 10000) {
+      Log("stats: a real %s workout left LVL %d at %d workouts (assumed %d fill the ring)", kSkills[k].name, lv + 1, se, g_need[k][lv]);
+      g_need[k][lv] = se + 1;
+      SaveNeed();
+    }
+    level[k] = lv;
+    sessions[k] = se;
+    g_ringNeed[k] = lv >= kLevels - 1 ? 0 : g_need[k][lv];
+    g_ring[k] = se;
+  }
+  last = s;
+}
+
+void CheckLevels(uint64_t now) {
+  for (int c = 0; c < 2; ++c)
+    for (int k = 0; k < 3; ++k) {
+      LevelCheck& ck = g_check[c][k];
+      if (!ck.at || now < ck.at) continue;
+      const uintptr_t n = Needs(c);
+      if (!n && now < ck.wrote + 20000) { QuickFind(); ck.at = now + 1000; continue; }
+      ck.at = 0;
+      const uintptr_t s = n ? SkillsOf(n) : 0;
+      const int saved = s ? (int)mem::GetOr<uint32_t>(s + kSkills[k].off, 0xFF) : -1, shown = GetLevel(c, k);
+      Log("stats: %s %s check: wanted LVL %d, training data LVL %d, game reports LVL %d, S+0xC %u", kChars[c].name,
+          kSkills[k].name, ck.want + 1, saved + 1, shown + 1, s ? mem::GetOr<uint32_t>(s + 0xC, 0) : 0);
+      const char* name = i18n::T(k == 0 ? "stats.muscle" : k == 1 ? "stats.cardio" : "stats.focus");
+      const bool ring = ck.sessions >= 0;
+      if (saved != ck.want) {
+        if (ring && s && saved == ck.before) Put32(s + kWorkout[k].sessions, (uint32_t)ck.sessions, "sessions");
+        ui::NotifyKey(ring ? "stats.msg.ringfull" : "stats.msg.lvlfail", name);
+      } else if (shown != ck.want) {
+        ui::NotifyKey("stats.msg.lvllater", name, ck.want + 1);
+      } else if (ring) {
+        ui::NotifyKey("stats.msg.levelup", name, ck.want + 1);
+      }
+    }
+}
+
+// Does what the game does when today's Strength (k 0) or Cardio (k 1) workout of character c ends: the
+// done-today mark, one workout more in the ring, and the level-up when that fills it. Returns false if it
+// was already done today (its 16-hour entry is still running) or nothing could be written.
 bool CompleteToday(int c, uintptr_t n, int k, int64_t now) {
   const uintptr_t s = SkillsOf(n);
   const Workout& w = kWorkout[k];
@@ -427,16 +504,85 @@ bool CompleteToday(int c, uintptr_t n, int k, int64_t now) {
   else if (dl.count < dl.cap && dl.count < 0x3F) { dl.e[dl.count][0] = until; dl.e[dl.count][1] = w.doneType; ++dl.count; }
   else { Log("stats: %s %s - workout list full (%u) - nothing changed", kChars[c].name, kSkills[k].name, dl.count); return false; }
   const uint32_t sessions = mem::GetOr<uint32_t>(s + w.sessions, 0);
-  const bool ok = Put32(s + w.progress, 0, "progress") && Put32(s + w.sessions, sessions + 1, "sessions") && dl.Save(before);
+  const int level = (int)mem::GetOr<uint32_t>(s + kSkills[k].off, 0xFF);
+  if (level >= kLevelsRead || sessions > 1000) { Log("stats: %s %s ring unreadable - nothing changed", kChars[c].name, kSkills[k].name); return false; }
+  const bool top = level >= kLevels - 1;
+  const int need = top ? kNeedDefault : g_need[k][level];
+  const bool full = !top && (int)sessions + 1 >= need;
+  // At the highest level the ring only stays below full.
+  const uint32_t after = full ? 0 : top ? std::max<uint32_t>(sessions, std::min<uint32_t>(sessions + 1, need - 1)) : sessions + 1;
+  const bool ok = Put32(s + w.progress, 0, "progress") && Put32(s + w.sessions, after, "sessions") && dl.Save(before);
   Log("stats: %s %s session credited%s: sessions %u -> %u, %d pending entr%s removed, done-today entry until %u "
-      "(list %u -> %u, now %lld)", kChars[c].name, kSkills[k].name, ok ? "" : " - A WRITE FAILED", sessions, sessions + 1,
+      "(list %u -> %u, now %lld)", kChars[c].name, kSkills[k].name, ok ? "" : " - A WRITE FAILED", sessions, after,
       removed, removed == 1 ? "y" : "ies", until, before, dl.count, (long long)now);
-  return ok;
+  if (!ok) return false;
+  g_credit[c][k] = NowMs();
+  const char* name = i18n::T(k == 0 ? "stats.muscle" : "stats.cardio");
+  if (full) {
+    Log("stats: %s %s ring full (%d of %d) - level up", kChars[c].name, kSkills[k].name, (int)sessions + 1, need);
+    SetLevelNow(c, k, level + 1, n, need - 1);   // CheckLevels tells the player how it went
+  } else if (top) {
+    ui::NotifyKey("stats.msg.top", name);
+  } else {
+    ui::NotifyKey(after + 1 >= (uint32_t)need ? "stats.msg.next" : "stats.msg.credit", name, (int)after, need);
+  }
+  return true;
+}
+
+// ---- never hungry ----------------------------------------------------------------------------------
+// The list keeps when each character last ate: a type-9 entry holding the game time of the meal. The game
+// works out hunger from its age, so moving it to "now" once per game hour is the same as having just eaten.
+// Only an existing entry is changed; nothing is added.
+constexpr uint32_t kLastAte = 9;
+constexpr int64_t kFedRenew = 3600;          // game seconds
+std::atomic<bool> g_fed{false};
+void KeepFed(uint64_t now) {
+  static uint32_t wrote[2] = {}, renewals[2] = {};
+  static uint8_t told[2] = {};               // what was logged last: 1 no entry, 2 list unreadable
+  static int differs[2] = {};                // checks in a row in which the data did not match the game
+  static uint64_t tLook = 0;
+  if (!g_fed) { wrote[0] = wrote[1] = 0; told[0] = told[1] = 0; return; }
+  const int64_t t = GameNow();
+  if (t <= 0) return;
+  for (int c = 0; c < 2; ++c) {
+    const uintptr_t n = Needs(c);
+    if (!n) {
+      if (c == g_cur && now - tLook > (g_scan == 2 ? 600000u : 60000u)) { tLook = now; stats::Locate(); }
+      continue;
+    }
+    // Nobody is watching this write, so the data must still be the live one: after loading a save it can move.
+    int expect[3];
+    for (int k = 0; k < 3; ++k) expect[k] = g_check[c][k].at ? -1 : g_level[c][k].load();
+    if (!NeedsMatches(c, n, expect)) {
+      if (++differs[c] == 20) { Log("stats: %s never hungry - training data no longer matches the game, looking again", kChars[c].name); g_needs[c] = 0; }
+      continue;
+    }
+    differs[c] = 0;
+    DeadlineList dl;
+    int i = -1;
+    const bool ok = dl.Load(SkillsOf(n));
+    if (ok) for (uint32_t j = 0; j < dl.count; ++j) if (dl.e[j][1] == kLastAte) i = (int)j;   // the newest one
+    if (i < 0) {
+      const uint8_t why = ok ? 1 : 2;
+      if (told[c] != why) Log("stats: %s never hungry - %s", kChars[c].name, ok ? "the game has no last meal noted yet, waiting" : "list not recognised, nothing changed");
+      told[c] = why;
+      continue;
+    }
+    told[c] = 0;
+    const int64_t age = t - (int64_t)dl.e[i][0];
+    if (age < kFedRenew) continue;           // also a meal "in the future" (clock set back): left alone
+    const bool back = wrote[c] && dl.e[i][0] < wrote[c];
+    const bool put = Put32(dl.z + 0x28 + (uintptr_t)i * 8, (uint32_t)t, "last meal");
+    if (put) wrote[c] = (uint32_t)t;
+    if (++renewals[c] <= 3 || back || renewals[c] % 20 == 0)
+      Log("stats: %s last ate %.1f game hours ago, set to now (%lld)%s, renewal %u", kChars[c].name, age / 3600.0, (long long)t,
+          back ? " - the game had moved it back" : "", renewals[c]);
+  }
 }
 
 bool ApplyPending(bool finalPass) {
   if (!g_pend.any) return true;
-  bool left = false, applied = false, missing = false, already = false;
+  bool left = false, applied = false, missing = false, already = false, told = false;
   const int64_t now = GameNow();
   for (int c = 0; c < 2; ++c) {
     bool has = g_pend.daily[c] || g_pend.focusSet[c] >= 0 || g_pend.focusAdd[c];
@@ -461,6 +607,7 @@ bool ApplyPending(bool finalPass) {
         if (g_pend.daily[c] && k < 2 && CompleteToday(c, n, k, now)) ++credited;
       }
       if (g_pend.daily[c] && !credited) already = true;
+      told |= credited > 0;
       if (g_pend.focusSet[c] >= 0 || g_pend.focusAdd[c]) {
         const uintptr_t s = SkillsOf(n);
         const int64_t base = g_pend.focusSet[c] >= 0 ? g_pend.focusSet[c] : (int64_t)mem::GetOr<uint32_t>(s + kFocusPoints, 0);
@@ -477,7 +624,7 @@ bool ApplyPending(bool finalPass) {
   g_pend.any = false;
   if (missing) ui::NotifyKey("stats.msg.notfound");
   else if (already) ui::NotifyKey("stats.msg.already");
-  else if (applied) ui::NotifyKey("stats.msg.done");
+  else if (applied && !told) ui::NotifyKey("stats.msg.done");
   return true;
 }
 
@@ -535,6 +682,7 @@ void Tick() {
   if (!game::Ready()) return;
   const uint64_t now = NowMs();
   if (g_pend.any && g_scan == 2) ApplyPending(true);
+  CheckLevels(now);
   if (now - g_tRead < 1000) return;
   g_tRead = now;
   if (!Prove()) return;
@@ -545,9 +693,12 @@ void Tick() {
   ReadLevels();
   for (int k = 0; k < 3; ++k) {
     const int v = g_level[c][k];
-    if (v >= 0 && now >= g_hold[k]) g_ui[k] = v + 1;
+    if (v >= 0 && now >= g_hold[k]) g_ui[k] = std::min(v + 1, kLevels);
   }
   if (!Needs(c) && !g_quickTried[c]) { g_quickTried[c] = true; QuickFind(); }   // remembered address only
+  KeepFed(now);
+  if (const uintptr_t n = Needs(c)) ReadRing(c, SkillsOf(n), now);
+  else g_ring[0] = g_ring[1] = -1;
   if (const uintptr_t n = Needs(c); n && now >= g_focusHold) {
     const uint32_t f = mem::GetOr<uint32_t>(SkillsOf(n) + kFocusPoints, 0xFFFFFFFF);
     if (f <= (uint32_t)kFocusMax) { g_focusUi = (int)f; g_focusKnown = true; }
@@ -607,9 +758,13 @@ CPV_STRINGS(kStrings) = {
      "Pone Músculo, Cardio y Enfoque en LVL 4 para los dos personajes. Se guarda con la partida. Experimental."},
     {"stats.sec.daily", "Today", "Hoje", "Hoy"},
     {"stats.daily", "Complete today's workouts", "Concluir treinos de hoje", "Completar entrenamientos de hoy"},
-    {"stats.daily.d", "Marks today's Strength and Cardio sessions as done in the fitness app for the character you play and moves the level circle. Once per in-game day. The level-up at the end of the circle and the game's +X% message do not happen: when the circle is full, use the level rows above. Saved with your game. Experimental.",
-     "Marca as sessões de hoje de Força e Cardio como feitas no app de fitness do personagem atual e avança o círculo de nível. Uma vez por dia do jogo. A subida de nível no fim do círculo e a mensagem +X% do jogo não acontecem: quando o círculo encher, use as linhas de nível acima. Fica salvo no jogo. Experimental.",
-     "Marca las sesiones de hoy de Fuerza y Cardio como hechas en la app de fitness del personaje actual y avanza el círculo de nivel. Una vez por día del juego. La subida de nivel al final del círculo y el mensaje +X% del juego no ocurren: cuando el círculo esté lleno, usa las filas de nivel de arriba. Se guarda con la partida. Experimental."},
+    {"stats.daily.d", "Does today's Strength and Cardio workouts for the character you play, as if you had finished them in the gym (a full workout, whatever weight you lift). Each one adds to the level ring, and a full ring raises the level. Once per in-game day. Focus has no daily workout: use the Focus row above. Saved with your game. Experimental.",
+     "Faz os treinos de Força e Cardio de hoje do personagem atual, como se você os tivesse terminado na academia (um treino completo, seja qual for o peso). Cada um avança o anel de nível, e o anel cheio sobe o nível. Uma vez por dia do jogo. Foco não tem treino diário: use a linha Foco acima. Fica salvo no jogo. Experimental.",
+     "Hace los entrenamientos de Fuerza y Cardio de hoy del personaje actual, como si los hubieras terminado en el gimnasio (un entrenamiento completo, sea cual sea el peso). Cada uno avanza el anillo de nivel, y el anillo lleno sube el nivel. Una vez por día del juego. Enfoque no tiene entrenamiento diario: usa la fila Enfoque de arriba. Se guarda con la partida. Experimental."},
+    {"stats.ring", "Workouts to next level", "Treinos até o próximo nível", "Entrenamientos hasta el próximo nivel"},
+    {"stats.ring.d", "Workouts in the level ring / workouts that fill it (Muscle · Cardio). 3 was seen in the game at LVL 3; if another level needs a different number, it is corrected after your next real workout.",
+     "Treinos no anel de nível / treinos que enchem o anel (Músculo · Cardio). 3 foi visto no jogo no LVL 3; se outro nível precisar de outro número, ele é corrigido depois do seu próximo treino de verdade.",
+     "Entrenamientos en el anillo de nivel / los que lo llenan (Músculo · Cardio). 3 se vio en el juego en LVL 3; si otro nivel necesita otro número, se corrige tras tu próximo entrenamiento real."},
     {"stats.sec.focus", "Focus points", "Pontos de Foco", "Puntos de Enfoque"},
     {"stats.fpts", "Focus points", "Pontos de Foco", "Puntos de Enfoque"},
     {"stats.fpts.d", "The points you earn in Focus activities (meditation, yoga and the like). They count towards your Focus level and have no daily limit. Shows your points now. Changing them (Left/Right by 10, or type a number) does not stick yet: a game script puts its own value back within seconds. Experimental.",
@@ -631,6 +786,17 @@ CPV_STRINGS(kStrings) = {
      "Procurando seus dados de treino - um momento.",
      "Buscando tus datos de entrenamiento - un momento."},
     {"stats.msg.done", "Stats updated.", "Atributos atualizados.", "Atributos actualizados."},
+    {"stats.msg.credit", "%s: workout done, %d of %d to the next level.", "%s: treino feito, %d de %d para o próximo nível.", "%s: entrenamiento hecho, %d de %d para el próximo nivel."},
+    {"stats.msg.next", "%s: %d of %d. The next workout raises the level.", "%s: %d de %d. O próximo treino sobe o nível.", "%s: %d de %d. El próximo entrenamiento sube el nivel."},
+    {"stats.msg.top", "%s: workout done. You are at the highest level.", "%s: treino feito. Você está no nível máximo.", "%s: entrenamiento hecho. Estás en el nivel máximo."},
+    {"stats.msg.levelup", "%s is now LVL %d!", "%s agora está no LVL %d!", "¡%s ahora está en LVL %d!"},
+    {"stats.msg.ringfull", "%s: the ring is full, but the game did not accept the level-up. Finish one real workout, or set the level in the rows above.",
+     "%s: o anel está cheio, mas o jogo não aceitou a subida de nível. Termine um treino de verdade ou mude o nível nas linhas acima.",
+     "%s: el anillo está lleno, pero el juego no aceptó la subida de nivel. Termina un entrenamiento real o cambia el nivel en las filas de arriba."},
+    {"stats.msg.lvllater", "%s: LVL %d is set, but the game does not show it yet. Save and load your game.",
+     "%s: LVL %d definido, mas o jogo ainda não mostra. Salve e carregue o jogo.",
+     "%s: LVL %d fijado, pero el juego aún no lo muestra. Guarda y carga la partida."},
+    {"stats.msg.lvlfail", "%s: the game put its own level back.", "%s: o jogo voltou o próprio nível.", "%s: el juego devolvió su propio nivel."},
     {"stats.msg.already", "Today's workouts are already done. Try again tomorrow (in-game).",
      "Os treinos de hoje já foram feitos. Tente de novo amanhã (no jogo).",
      "Los entrenamientos de hoy ya están hechos. Vuelve a intentarlo mañana (en el juego)."},
@@ -655,6 +821,8 @@ void Locate() {
   if (!Prove() || g_cur.load() < 0) return;
   if (!QuickFind() && g_scan != 1 && !Needs(g_cur.load())) StartScan();
 }
+void KeepFed(bool on) { g_fed = on; }
+bool Proven() { return game::Ready() && g_proof.load() != 2; }
 }  // namespace cpv::stats
 
 CPV_GROUP(PlayerStats, 8) {
@@ -662,7 +830,9 @@ CPV_GROUP(PlayerStats, 8) {
   for (auto& r : g_level) for (auto& v : r) v = -1;
   for (auto& h : g_hold) h = 0;
   for (auto& n : g_needs) n = 0;
-  auto ready = [] { return game::Ready() && g_proof.load() != 2; };
+  for (auto& v : g_ring) v = -1;
+  LoadNeed();
+  auto ready = [] { return stats::Proven(); };
   auto known = [ready] { return ready() && g_cur.load() >= 0; };
 
   auto& p = ui::Tab("player").Sub("pl.x.stats");
@@ -695,7 +865,7 @@ CPV_GROUP(PlayerStats, 8) {
     for (auto& h : g_hold) h = NowMs() + 4000;
     Queue([](Pending& pd) {
       for (int c = 0; c < 2; ++c)
-        for (int k = 0; k < 3; ++k) pd.level[c][k] = kLevels - 1;
+        for (int k = 0; k < 3; ++k) if (g_level[c][k] < kLevels) pd.level[c][k] = kLevels - 1;   // keeps Lucia's LVL 5
     });
   }).When(known, "common.unavailable");
 
@@ -706,6 +876,16 @@ CPV_GROUP(PlayerStats, 8) {
       if (c >= 0) pd.daily[c] = true;
     });
   }).When(known, "common.unavailable");
+
+  p.Info("stats.ring", [] {
+    std::string t;
+    for (int k = 0; k < 2; ++k) {
+      const int v = g_ring[k], need = g_ringNeed[k];
+      if (g_cur.load() < 0 || v < 0) return std::string("-");
+      t += (k ? " \xC2\xB7 " : "") + (need ? std::to_string(v) + "/" + std::to_string(need) : std::string("MAX"));
+    }
+    return t;
+  });
 
   // Focus points: the game's script rewrites them (work in progress) - shown in debug mode only.
   auto notDebug = [] { return !ui::DebugMode(); };

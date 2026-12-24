@@ -11,12 +11,65 @@ Built from a static reading of the game (1.0.2.1) and from in-game logs of real 
 | `stats.muscle` / `stats.cardio` / `stats.focus` | Int rows `LVL 1..4`: show the game's level for the character you play, Left/Right or typing sets it. | experimental, worked in test 1 |
 | `stats.max` | All three at LVL 4 for Jason and Lucia (levels only since v1.1.0). | experimental |
 | `stats.status` | First row: `Jason · ready / searching... / not found / not looked up yet`. | - |
-| `stats.daily` | Marks today's Strength and Cardio sessions done (fitness app) and adds them to `S` sessions. Once per in-game day. The circle moves (test 5) but the level-up at its end never happens (script-owned, see test 4). | experimental, released in v1.1.0 with that limit |
+| `stats.daily` | Does today's Strength and Cardio workouts: done mark, one workout more in the level ring, and the level-up when the ring is full. Once per in-game day. | worked in game 2026-12-24, level-up included (Jason) |
+| `stats.ring` | Workouts in the ring / workouts that fill it, Muscle · Cardio (`2/3 · MAX`). | v1.2.0; the number 3 is from the last test, the corrected row is not tested |
 | `stats.fpts` | **Debug mode only since v1.1.0 (work in progress).** Focus points of the character you play (`S+0x38`): live value (greyed out until read), Left/Right ±10, typing sets 0..100000. Checked 6 s after a write, with a hardware write watch meanwhile. | write reverts (a game script rewrites it, test 4) |
 | `stats.fadd` | **Debug mode only.** Adds 10 Focus points. Same check; "Focus +10%" toast when it sticks. | write reverts in game |
 
 The diagnostic watch / dump rows were removed in v1.1.0 (the daily credit was confirmed in game);
 the Debug lab (`docs/features/debug_lab.md`, source "Training data") replaces them.
+
+## Level ring and level-up (v1.2.0)
+Rules, from our logs and from what players report about the game:
+- A workout is a fixed amount of work. Weight, hunger and tiredness change how much one **set** gives (seen: 23, 30
+  and 40 points), so how many sets a workout takes, not what a finished workout is worth. One credit = one workout.
+- Strength and Cardio each have their own window, one workout at a time. If windows are missed the game takes progress
+  or a level away. Focus has no window and never drops.
+- Four levels; a story mission can take Lucia's Strength to 5. The trainer accepts 5 when reading and never lowers it
+  with *Max all* (the Muscle row itself only goes to 4 and shows a 5 as 4).
+
+Evidence that `S` counts: the watched level-up (test 3) came at the 5th stored workout, 2 of them trainer credits. Levels set by the rows were still there after a restart (4/4/4 for both characters, 2026-12-24).
+A credit that fills the ring does what the game did then: level + 1, workouts 0, progress 0, level event.
+`CheckLevels` looks again 4 s later: level kept and reported -> "now LVL n"; kept but not reported -> "save and load";
+put back -> the ring returns to one short of full, and the player is told to finish one real workout or use the level row.
+
+**The ring holds 3 workouts** (test 6, 2026-12-24, Jason, Muscle and Cardio at LVL 3, build that still assumed 5):
+
+| credit | sessions | game's ring | level |
+|---|---|---|---|
+| 1 | 2 -> 3 | full | 3 |
+| 2 | 3 -> 4 | 4 o'clock (one third) | 3 |
+| 3 | 4 -> 0, level + 1 | still 4 o'clock | 4, kept and reported by the game 4 s later |
+
+One third at 4 workouts and full at 3 = the ring shows workouts modulo 3. The 5 of test 3 was only an upper limit. The
+trainer now raises the level on the credit that makes 3.
+
+**Limits and open questions**
+- Only LVL 3 was measured; 3 is used for every level. Real workouts correct it both ways (fewer: the game levels up
+  earlier; more: a real workout leaves the level alone at a full ring), kept in `stats_workouts.txt`, 2 to 6.
+- Why the ring stayed at 4 o'clock after the level-up although sessions were 0: unknown (old picture in the app, or the
+  ring has its own copy). To check: the ring after a level-up, after closing the app and after save + load.
+- At the level-up in test 3 the game also set `S+0x0C` 8 -> 12 and max health 170 -> 190. Not written by the trainer;
+  `S+0x0C` was already 12 in test 6. Whether max health follows a trainer level-up is unknown.
+- `S+0x18` (float; workouts lower it, meals raise it, 0 after sleep) looks like a calorie balance. Not used.
+- Test 4 read the old level right after a write. That was read in the same tick; the new check waits.
+- Focus: points are rewritten by a script, so there is no Focus credit. Workaround: the Focus level row.
+- The "+X%" message is not shown; the trainer shows its own. Its call was searched for and not found (ruled out: events
+  0x94, 0x95, 0xD1, script message 0xA50E1864, native `0x17CA47EA4F65C03E`).
+
+## Never hungry (v1.2.0, `pl.hunger`, row in Player > Survival, mechanism `KeepFed` here)
+**Status:** experimental, not tested in game. The list entry was seen in game (eating writes type 9 = now).
+- Mechanism: the deadline list holds the time of each character's last meal (type 9) and last rest (type 8). While the
+  toggle is on, once a second, for Jason and Lucia: if the newest type-9 entry is an in-game hour old or more, its time
+  is set to now. Nothing is added, removed or patched. Written only while the data matches the levels the game reports.
+- Expect: "Hungry" goes away within a second or so (the screen may need reopening) and does not come back; food still
+  works. Off: hunger returns after the usual time.
+- Risk: low. The meal time is saved with the game. If a character has no meal entry yet, nothing happens until they
+  eat once. The first use may search memory in the background.
+- Log lines: `stats: Jason last ate 9.3 game hours ago, set to now (...), renewal 1` (first 3, then every 20th),
+  `... - the game had moved it back`, `never hungry - the game has no last meal noted yet, waiting`,
+  `never hungry - list not recognised, nothing changed`, `never hungry - training data no longer matches the game, looking again`.
+- Same idea for tiredness: type 8. Not built.
 
 ## v1.1.0 test 5 (last before the v1.1.0 release)
 - Credit: the fitness app circle advanced with each credit, but when it reached the end no level-up
@@ -111,10 +164,10 @@ For Strength (pending type 1, done type 3) and Cardio (pending type 0, done type
 1. If a done-type entry exists with time > now, the skill is already done today: skip.
 2. Remove every pending-type entry (later entries shift down).
 3. Refresh the expired done entry in place, or append one, at now + 0xE100 (16 in-game hours).
-4. Progress = 0, sessions += 1, write the list back and the count.
+4. Progress = 0, workouts += 1 (0 and level + 1 when that fills the ring), write the list back and the count.
 The list is sanity-checked (entry size 8, count ≤ capacity, ≤ 63) before any write.
 
-(A level-circle step was tried after test 3 and removed after test 4: the circle is script state.)
+(The ring step of test 3 was removed after test 4 and is back in v1.2.0 with a delayed check, see above.)
 
 ### Focus points (`SetFocus`)
 Focus has no daily entry and no limit (the v1.0.0 watch saw `S+0x38` rise by 2 per Focus action,
@@ -126,9 +179,8 @@ that wrote the value, with its registers. When the writer is the script interpre
 (`game+0x3DE5520`), the script context is dumped too (`LogScriptContext`).
 
 ## What to expect
-- Pressing *Complete today's workouts* marks Strength and Cardio done for 16 in-game hours and adds
-  the sessions. The level circle does not move and no "+X%" banner appears. Pressing again the same
-  day shows "already done".
+- Pressing *Complete today's workouts* marks both done for 16 in-game hours and shows, per stat, "workout done, n of 5",
+  "the next workout raises the level", or about 4 s later "is now LVL n". Pressing again the same day shows "already done".
 - Focus points: the row shows the same number as before a session; after *Add a Focus session* it
   is 10 higher if the game keeps it ("Focus +10%"), otherwise "The game put its own Focus points
   back" and the log has `stats: watch:` lines.
@@ -154,6 +206,9 @@ that wrote the value, with its registers. When the writer is the script interpre
   `stats: watch: nothing wrote the focus points while watched`
 - `stats: script store: thread context 0x..., bytecode at 0x..., game image 0x...`, then
   `stats: script bytecode|thread|header|program 0x...+OFF: <32 hex bytes>` lines
+- `stats: Jason muscle ring full (5 of 5) - level up`, then
+  `stats: Jason muscle check: wanted LVL n, training data LVL n, game reports LVL n, S+0xC v, max health h`
+- `stats: the game raised muscle to LVL n after m workouts (assumed 5)`
 - `stats: Jason cardio already done today (entry runs until t, now t) - not credited again`
 - `stats: watch Jason S+0x20 ... -> ...`, `stats: watch Jason deadlines a -> b`
 

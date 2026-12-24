@@ -47,7 +47,7 @@ CPV_STRINGS(kStrings) = {
     {"veh.x.parts", "Doors, lights & sirens", "Portas, luzes e sirenes", "Puertas, luces y sirenas"},
     {"veh.x.parts.d", "Open doors, roll windows, switch the engine, lights and siren.", "Abra portas, mexa nos vidros, motor, luzes e sirene.", "Abre puertas, sube o baja ventanillas, motor, luces y sirena."},
     {"veh.x.drive", "Driving aids", "Ajudas de direção", "Ayudas a la conducción"},
-    {"veh.x.drive.d", "More power, a speed limiter, horn boost, bulletproof tyres, tyre repair and unlimited fuel.", "Mais potência, limitador de velocidade, turbo na buzina, pneus à prova de balas, conserto de pneus e combustível infinito.", "Más potencia, limitador de velocidad, turbo con el claxon, neumáticos antibalas, arreglo de neumáticos y combustible infinito."},
+    {"veh.x.drive.d", "More power, a speed limiter, horn boost, bulletproof tyres, tyre repair, infinite nitro and unlimited fuel.", "Mais potência, limitador de velocidade, turbo na buzina, pneus à prova de balas, conserto de pneus, nitro infinito e combustível infinito.", "Más potencia, limitador de velocidad, turbo con el claxon, neumáticos antibalas, arreglo de neumáticos, nitro infinito y combustible infinito."},
     // repair & care
     {"veh.x.sec.repair", "Repair", "Reparo", "Reparación"},
     {"veh.repair", "Repair vehicle", "Consertar veículo", "Reparar vehículo"},

@@ -124,6 +124,7 @@ bool DebugMode();                       // Settings > Debug mode (shows the debu
 int OnDraw(const char* name, std::function<void(ImDrawList*)> fn);
 
 // Small persistent text files in DataDir() (atomic replace). Used for saves/garages/bookmarks.
+std::string MenuKeyName();          // the key that opens the menu, as shown to the user
 bool ReadText(const wchar_t* fileName, std::string& out);
 bool WriteText(const wchar_t* fileName, const std::string& text);
 }  // namespace cpv::ui

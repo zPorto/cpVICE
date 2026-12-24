@@ -9,7 +9,7 @@ namespace cpv::ui {
 
 struct Config {
   int lang = 0;
-  int menuKey = VK_F8;
+  int menuKey = VK_INSERT;
   int side = 0;            // 0 right, 1 left
   float scale = 1.0f;
   int rows = 12;

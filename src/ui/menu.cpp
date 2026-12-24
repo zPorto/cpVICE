@@ -1116,6 +1116,7 @@ int OnDraw(const char* name, std::function<void(ImDrawList*)> fn) {
   return g_drawId++;
 }
 
+std::string MenuKeyName() { return KeyName(g_cfg.menuKey); }
 bool ReadText(const wchar_t* fileName, std::string& out) {
   std::wstring p = DataDir() + fileName;
   HANDLE h = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);

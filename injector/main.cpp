@@ -6,7 +6,7 @@
 //
 // Talks to the DLL through two named events in the user's session (pid = game process id):
 //   Local\cpVICE.unload.<pid>  set by us: the DLL shuts down and frees itself
-//   Local\cpVICE.menu.<pid>    set by the DLL once its menu can draw ("press F8")
+//   Local\cpVICE.menu.<pid>    set by the DLL once its menu can draw ("Ready: press <key>")
 //
 // The window is drawn with plain GDI in the trainer's colours (no extra libraries): a header,
 // a status card, Load / Unload, auto-load and close-after-loading switches and an EN | PT | ES
@@ -79,7 +79,7 @@ const wchar_t* kText[S_COUNT][3] = {
   {L"Loading...", L"Carregando...", L"Cargando..."},
   {L"Loaded. Switch to the game window: the menu starts after a few game frames...", L"Carregado. Volte para a janela do jogo: o menu inicia após alguns quadros...", L"Cargado. Vuelve a la ventana del juego: el menú empieza tras unos fotogramas..."},
   {L"Loaded, but the menu has not started. Check the log, or Unload and Load again.", L"Carregado, mas o menu não iniciou. Veja o log, ou Descarregue e Carregue de novo.", L"Cargado, pero el menú no empezó. Mira el registro, o Descarga y Carga de nuevo."},
-  {L"Ready: press F8 in game  (controller: RB/R1 + D-pad right)", L"Pronto: aperte F8 no jogo  (controle: RB/R1 + direcional direito)", L"Listo: pulsa F8 en el juego  (mando: RB/R1 + cruceta derecha)"},
+  {L"Ready: press %s in game  (controller: RB/R1 + D-pad right)", L"Pronto: aperte %s no jogo  (controle: RB/R1 + direcional direito)", L"Listo: pulsa %s en el juego  (mando: RB/R1 + cruceta derecha)"},
   {L"Unloading...", L"Descarregando...", L"Descargando..."},
   {L"Loaded (older version: unload it from its menu, or restart the game)", L"Carregado (versão antiga: descarregue pelo menu ou reinicie o jogo)", L"Cargado (versión antigua: descárgalo desde su menú o reinicia el juego)"},
   {L"cpVICE.dll was not found next to cpVICE.exe. Keep both files in the same folder.", L"cpVICE.dll não foi encontrado ao lado do cpVICE.exe. Mantenha os dois arquivos na mesma pasta.", L"No se encontró cpVICE.dll junto a cpVICE.exe. Mantén ambos archivos en la misma carpeta."},
@@ -120,6 +120,22 @@ std::wstring DataDir() {
   return d;
 }
 std::wstring Ini() { return g_dataDir + L"injector.ini"; }
+
+// The key that opens the trainer menu: the user's own (settings.ini, written by the DLL) or Insert.
+std::wstring MenuKeyName() {
+  const UINT vk = GetPrivateProfileIntW(L"cpvice", L"menu_key", VK_INSERT, (g_dataDir + L"settings.ini").c_str());
+  switch (vk) {   // GetKeyNameText would name the numpad twin of these
+    case VK_INSERT: return L"Insert"; case VK_DELETE: return L"Delete"; case VK_HOME: return L"Home";
+    case VK_END: return L"End"; case VK_PRIOR: return L"PgUp"; case VK_NEXT: return L"PgDn";
+    case VK_UP: return L"Up"; case VK_DOWN: return L"Down"; case VK_LEFT: return L"Left"; case VK_RIGHT: return L"Right";
+    case VK_DIVIDE: return L"Num /"; case VK_XBUTTON1: return L"Mouse 4"; case VK_XBUTTON2: return L"Mouse 5"; case VK_MBUTTON: return L"Mouse 3";
+  }
+  if (vk >= VK_F1 && vk <= VK_F24) return L"F" + std::to_wstring(vk - VK_F1 + 1);
+  if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) return L"Num " + std::to_wstring(vk - VK_NUMPAD0);
+  wchar_t n[64] = {};
+  const UINT sc = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
+  return sc && GetKeyNameTextW((LONG)(sc << 16), n, 64) > 0 ? std::wstring(n) : L"Insert";
+}
 int TrainerLanguage() {
   // settings.ini holds "set.lang=<0 EN | 1 PT-BR | 2 ES>" under [values].
   FILE* f = nullptr;
@@ -695,7 +711,7 @@ void Poll() {
   else if (g_phase == Phase::Unloading) { g_trainerText = T(S_T_UNLOADING); g_trainerDot = kAmber; }
   else if (!g_loaded) { g_trainerText = T(S_T_OFF); g_trainerDot = kGrey; }
   else if (MenuReady(g_pid)) {
-    g_trainerText = T(S_T_READY);
+    g_trainerText = Fmt(T(S_T_READY), MenuKeyName().c_str());
     g_trainerDot = kGreen;
     // Close after loading: give the user a moment to see "Ready", then go.
     if (!g_readySince) g_readySince = now;

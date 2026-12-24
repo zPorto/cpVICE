@@ -50,5 +50,9 @@ Repo: github.com/zPorto/cpVICE (public). Version: `src/core/version.hpp` (single
 - Git: **never commit or push unless the user asks** (new features: only after the user's in-game test). Author is `zPorto` (noreply address, set in
   the local repo config); no Claude co-author or attribution lines. Never put the user's e-mail anywhere public.
 
+- Release (only when asked): commit `cpVICE vX.Y.Z`, tag `vX.Y.Z`, GitHub release with the CHANGELOG section as body and
+  `cpVICE-vX.Y.Z-win64.zip` (`cpVICE.dll` + `cpVICE.exe` at the zip root, which the launcher's updater needs, plus README.md as `README.txt`).
+  `gh` is not installed: use the REST API; create as draft, upload the zip, then publish.
+
 ## Current state
 See the top of `docs/claude/DEVLOG.md`.
