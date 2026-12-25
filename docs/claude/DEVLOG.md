@@ -6,6 +6,55 @@ re-researched.
 
 ---
 
+## 2026-12-25 - v1.3.0 released
+ATM third try failed in game (app closed by itself after 3.2 s, no crash in the log). Feature removed: `atm.cpp`, menu row,
+strings, README, pictures. Findings and next steps stay in `docs/features/money.md`, "ATM screen".
+`build.cmd`: `/d1trimfile` (no build folder paths in the DLL) and `/MP`. Before a release, search dll + exe for local paths, ASCII and UTF-16.
+Never tested in game: mailbox sweep.
+
+## 2026-12-25 - v1.3.0 round 4
+User recorded a real ATM (worked, no crash) and wants one more try; if it fails, remove the feature completely and keep notes only.
+- Learned: the game launches "atm" with entry 0xFD357DE8; we passed 0. Details in `docs/features/money.md`, "ATM screen".
+- ATM back as its own file `money/atm.cpp` with that entry; closes when the player walks off. Recorder (`screen_trace.cpp`) deleted.
+Verified: full build, byte proofs, menu pictures. Not tested in game: the ATM.
+Open: does the screen show, and do deposits count without the ATM script. Steps for removal are in money.md.
+
+## 2026-12-25 - v1.3.0 round 3
+User: ATM showed nothing, then a real ATM crashed the game; keeping dirt through a repair works.
+- Crash: null object in the script interpreter (title+0x3DE5770), 41 s after our bare launch of "atm". ATM feature removed.
+- New Debug lab row "Record game screens" to learn how the game's own ATM starts. script.rpf is encrypted, no offline route.
+Verified: full build, both byte proofs, README pictures redone. Not tested in game: the recorder row.
+Open: is the crash ours? Using a real ATM in a session without the old launch answers it.
+
+## 2026-12-25 - v1.3.0 round 2
+User tested round 1: horn boost, repair, wash and Infinite health work. The log also shows the transfer working (244 left cash,
+244 reached the bank). ATM failed at an ATM and away from one.
+- ATM: wrong route (slide decks of app 0xA053BDA2). Now launches the UI app "atm" itself; details in `docs/features/money.md`.
+  A failed open traces the active UI apps for 2 minutes.
+- Menu: `src/ui/icons.cpp` maps menu ids to glyphs (add new sections there); title badge, section badges, sub-page icons.
+  Descriptions 14 -> 17.5 px, key hints 12.5 -> 16 px in their own two-row panel.
+- `menu_shots.exe <folder> [0|1|2]` picks the language. README pictures redone.
+Verified: full build, the three new byte proofs, menu pages rendered in EN / PT-BR / ES. Not tested in game: ATM, mailbox sweep.
+Open: does "atm" open without the game's own ATM interaction (log lines above tell).
+
+## 2026-12-25 - v1.3.0 round 1
+User list of 8: changelog window, repair without wash, ATM, transfer, stronger Infinite health, versions decided by
+Claude + old releases renumbered, README art, horn boost for controllers.
+- Renumbered on GitHub, history rewritten (dates and author kept): old v1.0.1 -> v1.1.0, old v1.1.0 -> v1.2.0, both
+  rebuilt so the updater sees the right number. Originals + full history: `reference/release-backup-2026-12-25/`.
+- `injector/main.cpp`: changelog window (`OpenNews`, `NewsLayout`, `AskUpdate`); `JsonString` unescapes. Preview:
+  `cpVICE.exe --snapshot x.bmp --news <notes.md | release.json> --lang 0..2`.
+- `money.cpp`: Transfer / mailbox sweep wait for each payment; ATM polls the screen and uses the real close.
+- `player.cpp`: collision proof + `FallGuard`. `vehicle_tools.cpp`: dirt kept through a repair, full wash native.
+  `core_features.cpp`: horn boost on L3.
+- `tools/menu-shots/`: `run.cmd <folder>` draws every menu page without the game, `art.py <folder>` makes
+  `assets/logo.svg` and `assets/readme/*.jpg`. Run both again before a release when the menu changed.
+Verified: full build, byte proofs against the game file, window in 3 languages, a real update 0.0.1 -> 1.2.0 from GitHub.
+Not tested in game: ATM, transfer, mailbox sweep, Infinite health, repair / wash, horn boost.
+Learned: `cpVICE.exe` does not start from Git Bash ("Permission denied"); use PowerShell. The original 1.0.1 zip had its own
+trilingual README.txt that is not in the repo. Deleting a tag turns its release into a draft: re-point the release first.
+Open: does the ATM screen come up away from an ATM; which dirt layer the repair cleans (log line).
+
 ## 2026-12-24 (7) - v1.2.0 released
 User test of round 6: the daily workouts and the level-up work; the ring count was wrong. New request: Never hungry.
 - `stats.cpp`: 3 workouts fill the ring (was 5), learns both ways from real workouts; useless max-health log removed.

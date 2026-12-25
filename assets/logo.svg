@@ -1,21 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 140" width="520" height="140">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 108" width="350" height="108" role="img" aria-label="cpVICE">
   <defs>
-    <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FF3D81"/><stop offset="1" stop-color="#8B5CFF"/>
-    </linearGradient>
-    <linearGradient id="duskH" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#FF3D81"/><stop offset="1" stop-color="#8B5CFF"/>
-    </linearGradient>
-    <clipPath id="sun"><circle cx="70" cy="70" r="46"/></clipPath>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF3D81"/><stop offset="1" stop-color="#8B5CFF"/></linearGradient>
+    <linearGradient id="word" gradientUnits="userSpaceOnUse" x1="116" y1="0" x2="350" y2="0"><stop offset="0" stop-color="#FF3D81"/><stop offset="1" stop-color="#8B5CFF"/></linearGradient>
+    <mask id="cut"><rect width="100" height="108" fill="#fff"/><rect x="0" y="58" width="100" height="3" fill="#000"/><rect x="0" y="68" width="100" height="5" fill="#000"/><rect x="0" y="79" width="100" height="7" fill="#000"/><rect x="0" y="92" width="100" height="9" fill="#000"/></mask>
   </defs>
-  <rect width="520" height="140" rx="18" fill="#0B0B10"/>
-  <g clip-path="url(#sun)">
-    <rect x="24" y="24" width="92" height="92" fill="url(#dusk)"/>
-    <g fill="#0B0B10">
-      <rect x="20" y="74" width="100" height="3"/><rect x="20" y="84" width="100" height="5"/>
-      <rect x="20" y="95" width="100" height="7"/><rect x="20" y="108" width="100" height="10"/>
-    </g>
-  </g>
-  <text x="138" y="90" font-family="Segoe UI Light, Segoe UI, sans-serif" font-weight="300" font-size="58" fill="url(#duskH)">cp</text>
-  <text x="208" y="90" font-family="Segoe UI Black, Segoe UI, sans-serif" font-weight="900" font-size="58" letter-spacing="6" fill="#FFFFFF">VICE</text>
+  <circle cx="50" cy="54" r="46" fill="url(#sun)" mask="url(#cut)"/>
+  <path fill="url(#word)" d="M141.8 74.6Q138.3 76.8 133.3 76.8Q126.8 76.8 122.8 72.3Q118.8 67.8 118.8 60.6Q118.8 52.9 123.3 48.1Q127.8 43.2 134.9 43.2Q138.5 43.2 142 44.7V48Q138.5 45.8 134.4 45.8Q128.8 45.8 125.3 49.9Q121.8 53.9 121.8 60.4Q121.8 66.6 125 70.4Q128.2 74.2 133.5 74.2Q138.3 74.2 141.8 71.6ZM152.5 70.3H152.4V90.7H149.5V44H152.4V50.6H152.5Q154.2 47.1 157.5 45.1Q160.7 43.2 164.5 43.2Q170.6 43.2 174 47.4Q177.4 51.6 177.4 58.8Q177.4 66.9 173.5 71.8Q169.6 76.8 163.2 76.8Q156 76.8 152.5 70.3ZM152.4 58.4V62.4Q152.4 67.2 155.4 70.7Q158.5 74.2 163.4 74.2Q168.3 74.2 171.4 70Q174.4 65.8 174.4 58.9Q174.4 52.9 171.6 49.4Q168.8 45.8 164.1 45.8Q158.5 45.8 155.5 49.6Q152.4 53.3 152.4 58.4Z"/>
+  <path fill="url(#word)" d="M214.2 76H199L184.6 31.2H199.1L205.9 58.8Q206.8 62.1 206.8 63.8H207.2Q207.3 61.7 208.1 58.6L214.8 31.2H228.8ZM239.6 76V31.2H253.1V76ZM301.2 74.8Q295.7 76.8 288.4 76.8Q281.2 76.8 276.1 74Q270.9 71.3 268.1 66.3Q265.4 61.2 265.4 54.6Q265.4 47.5 268.5 42Q271.5 36.5 277.1 33.5Q282.7 30.4 290 30.4Q295.8 30.4 301.2 31.8V44.3Q299.4 43.2 296.8 42.6Q294.2 41.9 291.5 41.9Q286 41.9 282.9 45.1Q279.7 48.2 279.7 53.7Q279.7 59 282.9 62.1Q286 65.2 291.3 65.2Q296.2 65.2 301.2 62.8ZM314.2 76V31.2H342.1V41.8H327.7V48.3H341.2V58.8H327.7V65.4H343.2V76Z"/>
 </svg>

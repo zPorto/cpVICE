@@ -3,6 +3,7 @@
 // are used (docs/reverse-engineering/NATIVES.md). Menu callbacks run on the render thread: anything touching
 // the game goes through script::Run.
 #include "features.hpp"
+#include "../render/input.hpp"
 #include <algorithm>
 #include <cmath>
 #include "imgui.h"
@@ -20,6 +21,7 @@ constexpr uint64_t SET_TIME_SCALE = 0xAF7AB7A9697D509F;          // (float)
 constexpr uint64_t kDensity[] = {0x03D84ECC9F9C8B14, 0xC729E2B501205689, 0x6F1E15F3E06E2BBB, 0x5500241FDEFFE663,
                                  0x20E10293D13ADD21, 0x1DF591DA54F2AAC0, 0x5E3FC76785AA9EBC};
 }  // namespace N
+constexpr float kHornAccel = 30.f;       // m/s added per second while the horn button is held
 constexpr int kFlagSeatbelt = 0x453;     // ped config flag set while belted
 constexpr int kAllProofs = 0x1 | 0x2 | 0x4 | 0x10;
 
@@ -50,6 +52,8 @@ CPV_STRINGS(kStrings) = {
     {"veh.stop.d", "Kills all of the vehicle's momentum at once.", "Zera todo o movimento do veículo na hora.", "Anula todo el impulso del vehículo al instante."},
     {"veh.hop", "Hop", "Pulo", "Salto"},
     {"veh.hop.d", "Makes the vehicle jump - handy to clear a barrier.", "Faz o veículo pular - útil para passar uma barreira.", "Hace saltar al vehículo: útil para pasar una barrera."},
+    {"veh.hornboost", "Horn boost (controller)", "Turbo na buzina (controle)", "Turbo con el claxon (mando)"},
+    {"veh.hornboost.d", "Controller only. While this is on, your horn button (press the left stick: L3) also boosts: hold it while driving to keep speeding up. Works while the menu is closed.", "Só no controle. Com isto ligado, o botão da buzina (aperte o analógico esquerdo: L3) também dá turbo: segure enquanto dirige para continuar acelerando. Funciona com o menu fechado.", "Solo con mando. Con esto activado, el botón del claxon (pulsa el stick izquierdo: L3) también da turbo: mantenlo mientras conduces para seguir acelerando. Funciona con el menú cerrado."},
     {"veh.need", "Get in a vehicle first.", "Entre em um veículo primeiro.", "Sube a un vehículo primero."},
     // ---- world
     {"wld.sec.time", "Time of day", "Hora do dia", "Hora del día"},
@@ -133,6 +137,7 @@ CPV_STRINGS(kStrings) = {
 
 // ---- state (written by the menu, read by the script tick) -----------------------------------
 float g_boost = 15.f;
+bool g_horn = false;
 bool g_vehGod = false, g_belt = false;
 int g_hour = 12, g_weather = 1;
 bool g_lockTime = false, g_lockWeather = false, g_slowmo = false, g_density = false;
@@ -167,6 +172,22 @@ void ApplyWeather() {
   world::SetWeather(world::Joaat(kWeather[std::clamp(g_weather, 0, (int)std::size(kWeather) - 1)].name));
 }
 
+// Horn boost: while the controller's horn button (left stick click) is held, push the vehicle along its
+// travel direction. The pad is read the same way as for the menu (Xbox and PlayStation).
+void HornBoost(const world::Snapshot& s, uint64_t now) {
+  static uint64_t last = 0;
+  static bool logged = false;
+  const float dt = std::min<uint64_t>(now - last, 50) / 1000.f;
+  last = now;
+  if (!g_horn || !s.valid || !s.inVehicle || ui::IsOpen() || !input::GameFocused()) return;
+  const input::Pad pad = input::PadState();
+  if (!pad.connected || !(pad.buttons & 0x0040 /*XINPUT_GAMEPAD_LEFT_THUMB*/)) return;
+  const float hs = std::sqrt(s.vel.x * s.vel.x + s.vel.y * s.vel.y);
+  const Vec3 dir = hs > 1.f ? Vec3{s.vel.x / hs, s.vel.y / hs, 0} : world::Forward(s.veh);
+  world::SetVelocity(s.veh, s.vel + dir * (kHornAccel * dt));
+  if (!logged) { logged = true; Log("vehicle: horn boost pushing at %.1f m/s (logged once)", hs); }
+}
+
 void Tick() {
   const world::Snapshot s = world::Snap();
   const uint64_t now = NowMs();
@@ -180,6 +201,8 @@ void Tick() {
   } else if (want.Valid() && Due(A.tVeh, now, 1000)) {
     VehProtect(want, true);
   }
+
+  HornBoost(s, now);
 
   Handle beltWant = (g_belt && s.valid) ? s.ped : Handle{};
   if (beltWant != A.beltPed) {
@@ -320,6 +343,7 @@ CPV_GROUP(Core, 10) {
       world::SetVelocity(v, vel);
     });
   }).When(ready, "ui.notready");
+  veh.Toggle("veh.hornboost", &g_horn).When(ready, "ui.notready");
 
   // ---- World --------------------------------------------------------------------------------
   auto& wld = ui::Tab("world");

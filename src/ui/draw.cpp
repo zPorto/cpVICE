@@ -5,8 +5,9 @@
 // Layout of one frame (top to bottom):
 //   banner (logo) | title bar (breadcrumb + page title) | rows | footer (version, position)
 //   | info panel (description + hotkey line) | key hints
-// Section separators are drawn as tinted bands with an accent tick, an uppercase label, a rule
-// and an "n on" chip, so every page reads as a few clear groups.
+// Levels, from strong to plain: page title = solid gradient badge + big title; section = tinted band
+// with a tinted badge, uppercase label, rule and "n on" chip; sub-page = accent icon + tinted label;
+// option = label only.
 #include "ui_internal.hpp"
 #include "../render/overlay.hpp"
 #include "imgui.h"
@@ -101,11 +102,19 @@ void Switch(ImDrawList* dl, ImVec2 c, float h, bool on, bool selected, float al)
     dl->AddCircleFilled({p0.x + h * .5f, c.y}, h * .28f, line);
   }
 }
+// Icon centred on c.
+void Glyph(ImDrawList* dl, ImVec2 c, float size, ImU32 col, const char* g) {
+  if (!g || !F().icon) return;
+  const ImVec2 z = Measure(F().icon, size, g);
+  Text(dl, F().icon, size, {c.x - z.x * 0.5f, c.y - z.y * 0.5f}, col, g);
+}
+constexpr float kKeyText = 14.f;   // key caps
+float KeyCapWidth(float s, const char* text) { return Measure(F().row, kKeyText * s, text).x + 13 * s; }
 // A keyboard key cap; drawn right-aligned at `right`. Returns its width.
 float KeyCap(ImDrawList* dl, float right, float cy, float s, const std::string& text, bool onLight, float al = 1.f) {
-  float fs = 12.5f * s;
+  float fs = kKeyText * s;
   ImVec2 ts = Measure(F().row, fs, text.c_str());
-  float w = ts.x + 12 * s, h = 19 * s;
+  float w = KeyCapWidth(s, text.c_str()), h = 21 * s;
   ImVec2 p0(right - w, cy - h * 0.5f), p1(right, cy + h * 0.5f);
   ImU32 fill = onLight ? IM_COL32(228, 230, 238, (int)(255 * al)) : IM_COL32(34, 35, 46, (int)(235 * al));
   ImU32 edge = onLight ? IM_COL32(150, 154, 170, (int)(255 * al)) : IM_COL32(88, 92, 112, (int)(255 * al));
@@ -113,15 +122,15 @@ float KeyCap(ImDrawList* dl, float right, float cy, float s, const std::string& 
   dl->AddRectFilled({p0.x, p0.y + 1.5f * s}, {p1.x, p1.y + 1.5f * s}, edge, 4 * s);  // key depth
   dl->AddRectFilled(p0, p1, fill, 4 * s);
   dl->AddRect(p0, p1, edge, 4 * s, 0, 1.f);
-  Text(dl, F().row, fs, {p0.x + 6 * s, cy - ts.y * 0.5f}, tc, text.c_str());
+  Text(dl, F().row, fs, {p0.x + 6.5f * s, cy - ts.y * 0.5f}, tc, text.c_str());
   return w;
 }
 // Small rounded status pill ("3 on").
 float Chip(ImDrawList* dl, float right, float cy, float s, const std::string& text, ImU32 col, bool filled) {
-  float fs = 11.5f * s;
+  float fs = 12.5f * s;
   std::string t = Upper(text);
   ImVec2 ts = Measure(F().title, fs, t.c_str());
-  float w = ts.x + 12 * s, h = 17 * s;
+  float w = ts.x + 13 * s, h = 19 * s;
   ImVec2 p0(right - w, cy - h * 0.5f), p1(right, cy + h * 0.5f);
   if (filled) dl->AddRectFilled(p0, p1, col, h * 0.5f);
   else dl->AddRect(p0, p1, col, h * 0.5f, 0, 1.2f);
@@ -150,7 +159,7 @@ void LoadFonts() {
   F().heavy = add("seguibl.ttf", 18.f, kLatin);
   F().light = add("segoeuil.ttf", 18.f, kLatin);
   // Icons: Windows 11 ships Segoe Fluent Icons, Windows 10 Segoe MDL2 Assets (same code points).
-  static const ImWchar kIcons[] = {0xE700, 0xE9FF, 0};
+  static const ImWchar kIcons[] = {0xE700, 0xF8FF, 0};
   F().icon = add("SegoeIcons.ttf", 18.f, kIcons);
   if (!F().icon) F().icon = add("segmdl2.ttf", 18.f, kIcons);
   if (!F().row) F().row = io.Fonts->AddFontDefault();
@@ -194,7 +203,7 @@ void DrawMenu(const View& v, float dt) {
   ImDrawList* dl = ImGui::GetForegroundDrawList();
   const Config& c = Cfg();
   float s = c.scale * std::clamp(ImGui::GetIO().DisplaySize.y / 1080.f, 0.7f, 2.0f);
-  float W = 440 * s, headerH = 92 * s, subH = 44 * s, rowH = 37 * s, footH = 30 * s, pad = 16 * s;
+  float W = 440 * s, headerH = 92 * s, subH = 54 * s, rowH = 37 * s, footH = 30 * s, pad = 16 * s;
   float margin = 32 * s;
   float x = c.side == 0 ? ImGui::GetIO().DisplaySize.x - W - margin : margin;
   float y = 56 * s;
@@ -213,21 +222,29 @@ void DrawMenu(const View& v, float dt) {
   DrawLogo(dl, x + W * 0.5f, y + headerH * 0.5f, headerH * 0.5f, 1.f);
   y += headerH;
 
-  // Title bar: breadcrumb on top, page title under it
+  // Title bar: icon badge, breadcrumb on top, page title under it
   dl->AddRectFilled({x, y}, {x + W, y + subH}, Rgb(8, 8, 12, al + 0.05f));
   std::string crumb;
   for (auto& cr : v.crumbs) crumb += Upper(cr) + "  \xE2\x80\xBA  ";
-  float titleSize = 16 * s;
+  float titleSize = 19 * s;
   float ty = y + (subH - titleSize) * 0.5f - 1;
+  float tx0 = x + pad;
+  if (v.icon && F().icon) {
+    const float b = 34 * s, by = y + (subH - 3 * s - b) * 0.5f;
+    dl->AddRectFilled({tx0, by}, {tx0 + b, by + b}, Mix(pal.a, pal.b, 0.35f), 8 * s);
+    Glyph(dl, {tx0 + b * 0.5f, by + b * 0.5f}, 20 * s, kWhite, v.icon);
+    tx0 += b + 12 * s;
+  }
+  const float used = tx0 - x + pad;
   if (!crumb.empty()) {
-    std::string cshow = Ellipsize(F().title, 10.5f * s, crumb, W - pad * 2 - 30 * s);
-    Text(dl, F().title, 10.5f * s, {x + pad, y + 5 * s}, WithAlpha(pal.a, 0.85f), cshow.c_str());
-    ty = y + 17 * s;
+    std::string cshow = Ellipsize(F().title, 12 * s, crumb, W - used - (v.filtering ? 150 * s : 0));
+    Text(dl, F().title, 12 * s, {tx0, y + 7 * s}, WithAlpha(pal.a, 0.85f), cshow.c_str());
+    ty = y + 23 * s;
   }
   std::string title = Upper(v.title);
-  float titleMax = W - pad * 2 - (v.filtering ? 150 * s : 30 * s);
+  float titleMax = W - used - (v.filtering ? 150 * s : 0) - 1.4f * s * title.size();
   title = Ellipsize(F().title, titleSize, title, titleMax);
-  TextSpaced(dl, F().title, titleSize, {x + pad, ty}, kWhite, title.c_str(), 1.4f * s);
+  TextSpaced(dl, F().title, titleSize, {tx0, ty}, kWhite, title.c_str(), 1.4f * s);
   if (v.filtering) {
     // filter field
     float fw = 140 * s, fh = 24 * s, fx = x + W - pad - fw, fy = y + (subH - fh) * 0.5f;
@@ -270,21 +287,31 @@ void DrawMenu(const View& v, float dt) {
                                   Rgb(16, 16, 22, 0.f), WithAlpha(pal.a, 0.13f));
       dl->AddRectFilledMultiColor({x, ry + 8 * s}, {x + 4 * s, ry + rowH - 8 * s}, pal.a, pal.a, pal.b, pal.b);
       std::string t = Upper(r.label);
-      float ls = 12.5f * s, sp = 2.0f * s;
+      float ls = 14.5f * s, sp = 1.6f * s;
+      float sx = x + pad;
+      if (r.icon && F().icon) {
+        const float b = 25 * s;
+        dl->AddRectFilled({sx, cy - b * 0.5f}, {sx + b, cy + b * 0.5f}, WithAlpha(pal.a, 0.24f), 6 * s);
+        dl->AddRect({sx, cy - b * 0.5f}, {sx + b, cy + b * 0.5f}, WithAlpha(pal.a, 0.55f), 6 * s, 0, 1.f * s);
+        Glyph(dl, {sx + b * 0.5f, cy}, 15 * s, Mix(pal.a, kWhite, 0.45f), r.icon);
+        sx += b + 10 * s;
+      }
+      const float room = rowRight - sx - (r.chip.empty() ? 0 : 60 * s);
+      while (sp > 0.4f * s && SpacedWidth(F().title, ls, t.c_str(), sp) > room) sp -= 0.4f * s;
+      t = Ellipsize(F().title, ls, t, room);
       float tw = SpacedWidth(F().title, ls, t.c_str(), sp);
-      TextSpaced(dl, F().title, ls, {x + pad, cy - ls * 0.55f}, Mix(pal.a, kWhite, 0.25f), t.c_str(), sp);
+      TextSpaced(dl, F().title, ls, {sx, cy - Measure(F().title, ls, "A").y * 0.5f}, Mix(pal.a, kWhite, 0.25f), t.c_str(), sp);
       float right = rowRight;
       if (!r.chip.empty()) right -= Chip(dl, right, cy, s, r.chip, pal.a, false) + 8 * s;
-      float lx = x + pad + tw + 10 * s;
+      float lx = sx + tw + 10 * s;
       if (right > lx + 8 * s) dl->AddRectFilledMultiColor({lx, cy - 0.5f}, {right, cy + 0.6f}, WithAlpha(pal.a, 0.55f), WithAlpha(pal.b, 0.08f), WithAlpha(pal.b, 0.08f), WithAlpha(pal.a, 0.55f));
       continue;
     }
 
     float rowAl = r.enabled ? 1.f : 0.42f;
     // Rows that open a sub-page or a list ("category" rows) get their own look so they stand out
-    // from options: faint accent band, a list marker before the label, tinted label and chevron.
-    // Tab rows (with an icon) keep the plain look.
-    const bool category = r.pageLike && !r.icon && !r.accent;
+    // from options: faint accent band, tinted label and chevron. Tab rows on the home page keep the plain look.
+    const bool category = r.pageLike && !r.tab && !r.accent;
     ImU32 tc = WithAlpha(sel ? kInk : kWhite, rowAl);
     if (r.accent && !sel) tc = WithAlpha(Mix(pal.a, kWhite, 0.2f), rowAl);
     if (category && !sel) {
@@ -327,20 +354,9 @@ void DrawMenu(const View& v, float dt) {
       dl->AddLine({bc - 4 * s, cy}, {bc + 4 * s, cy}, sel ? kWhite : kInk, 1.8f * s);
       dl->AddLine({bc, cy - 4 * s}, {bc, cy + 4 * s}, sel ? kWhite : kInk, 1.8f * s);
       lx += 24 * s;
-    } else if (category) {  // list marker: three bars in a rounded box
-      const float bs = 15 * s, bx = lx, by = cy - bs * 0.5f;
-      const ImU32 mc = sel ? kInk : WithAlpha(pal.a, rowAl);
-      dl->AddRect({bx, by}, {bx + bs, by + bs}, mc, 3 * s, 0, 1.4f * s);
-      for (int k = 0; k < 3; k++) {
-        const float ly = by + bs * (0.30f + 0.20f * k);
-        dl->AddLine({bx + bs * 0.25f, ly}, {bx + bs * 0.75f, ly}, mc, 1.4f * s);
-      }
-      lx += 24 * s;
     } else if (r.icon && F().icon) {
-      float is = 17 * s;
-      ImVec2 isz = Measure(F().icon, is, r.icon);
-      Text(dl, F().icon, is, {lx, cy - isz.y * 0.5f}, sel ? WithAlpha(Mix(pal.a, kInk, 0.35f), 1.f) : pal.a, r.icon);
-      lx += 28 * s;
+      Glyph(dl, {lx + 10 * s, cy}, 19 * s, WithAlpha(sel ? Mix(pal.a, kInk, 0.35f) : pal.a, rowAl), r.icon);
+      lx += 31 * s;
     }
     std::string label = Ellipsize(F().row, ts, r.label, right - lx - 6 * s);
     Text(dl, F().row, ts, {lx, cy - ts * 0.55f}, tc, label.c_str());
@@ -359,7 +375,7 @@ void DrawMenu(const View& v, float dt) {
   // Footer: version + position
   dl->AddRectFilled({x, y}, {x + W, y + footH}, Rgb(8, 8, 12, al + 0.05f));
   dl->AddRectFilledMultiColor({x, y}, {x + W, y + 2 * s}, pal.a, pal.b, pal.b, pal.a);
-  Text(dl, F().body, 13 * s, {x + pad, y + (footH - 13 * s) * 0.5f}, kDim, "v" CPV_VERSION);
+  Text(dl, F().body, 14 * s, {x + pad, y + (footH - 16 * s) * 0.5f}, kDim, "v" CPV_VERSION);
   if (scroll) {
     Chevron(dl, {x + W * 0.5f, y + footH * 0.5f - 5 * s}, 4 * s, v.scroll > 0 ? kWhite : Rgb(70, 72, 84), 2);
     Chevron(dl, {x + W * 0.5f, y + footH * 0.5f + 5 * s}, 4 * s, v.scroll + shown < (int)v.rows.size() ? kWhite : Rgb(70, 72, 84), 3);
@@ -368,8 +384,8 @@ void DrawMenu(const View& v, float dt) {
   int selectable = 0, pos = 0;
   for (int i = 0; i < (int)v.rows.size(); i++) if (v.rows[i].selectable) { selectable++; if (i <= v.cursor) pos = selectable; }
   snprintf(cnt, sizeof cnt, "%d / %d", pos, selectable);
-  ImVec2 cs = Measure(F().row, 13.5f * s, cnt);
-  Text(dl, F().row, 13.5f * s, {x + W - pad - cs.x, y + (footH - cs.y) * 0.5f}, kWhite, cnt);
+  ImVec2 cs = Measure(F().row, 14.5f * s, cnt);
+  Text(dl, F().row, 14.5f * s, {x + W - pad - cs.x, y + (footH - cs.y) * 0.5f}, kWhite, cnt);
   y += footH;
 
   // Info panel: description, then the hotkey line for bindable rows
@@ -377,53 +393,60 @@ void DrawMenu(const View& v, float dt) {
   bool showKeyLine = v.bindHelp && cur && cur->item;
   if (c.preview && (!v.desc.empty() || showKeyLine)) {
     y += 6 * s;
+    const float body = 17.5f * s, small = 16 * s;
     float wrap = W - pad * 2;
-    ImVec2 ds = v.desc.empty() ? ImVec2(0, 0) : FontOr(F().body)->CalcTextSizeA(14 * s, FLT_MAX, wrap, v.desc.c_str());
-    float keyLineH = showKeyLine ? 26 * s : 0;
+    ImVec2 ds = v.desc.empty() ? ImVec2(0, 0) : FontOr(F().body)->CalcTextSizeA(body, FLT_MAX, wrap, v.desc.c_str());
+    float keyLineH = showKeyLine ? 32 * s : 0;
     float dh = ds.y + keyLineH + pad * 1.2f;
     dl->AddRectFilled({x, y}, {x + W, y + dh}, Rgb(14, 14, 20, al));
     dl->AddRectFilledMultiColor({x, y}, {x + 3 * s, y + dh}, pal.a, pal.a, pal.b, pal.b);
     float yy = y + pad * 0.6f;
     if (!v.desc.empty()) {
-      dl->AddText(FontOr(F().body), 14 * s, {x + pad, yy}, IM_COL32(215, 218, 228, 255), v.desc.c_str(), nullptr, wrap);
+      dl->AddText(FontOr(F().body), body, {x + pad, yy}, IM_COL32(236, 238, 245, 255), v.desc.c_str(), nullptr, wrap);
       yy += ds.y + 4 * s;
     }
     if (showKeyLine) {
-      float ky = yy + 10 * s;
+      float ky = yy + 14 * s;
+      const float wy = ky - Measure(F().body, small, "A").y * 0.5f;   // words next to the key cap
+      const ImU32 wc = IM_COL32(190, 194, 208, 255);
       float kx = x + pad;
       if (!cur->key.empty()) {
         const char* lbl = i18n::T("ui.key.bound");
-        Text(dl, F().body, 13 * s, {kx, ky - 8 * s}, kDim, lbl);
-        kx += Measure(F().body, 13 * s, lbl).x + 8 * s;
-        float w = Measure(F().row, 12.5f * s, cur->key.c_str()).x + 12 * s;
+        Text(dl, F().body, small, {kx, wy}, wc, lbl);
+        kx += Measure(F().body, small, lbl).x + 8 * s;
+        float w = KeyCapWidth(s, cur->key.c_str());
         KeyCap(dl, kx + w, ky, s, cur->key, false);
         kx += w + 10 * s;
-        Text(dl, F().body, 13 * s, {kx, ky - 8 * s}, kDim, i18n::T("ui.key.edit"));
+        const std::string e = Ellipsize(F().body, small, i18n::T("ui.key.edit"), x + W - pad - kx);
+        Text(dl, F().body, small, {kx, wy}, wc, e.c_str());
       } else {
-        float w = Measure(F().row, 12.5f * s, "F11").x + 12 * s;
+        float w = KeyCapWidth(s, "F11");
         KeyCap(dl, kx + w, ky, s, "F11", false);
-        Text(dl, F().body, 13 * s, {kx + w + 8 * s, ky - 8 * s}, kDim, i18n::T("ui.key.add"));
+        Text(dl, F().body, small, {kx + w + 8 * s, wy}, wc, i18n::T("ui.key.add"));
       }
     }
     y += dh;
   }
 
-  // Key hints (one line of key caps + words)
+  // Key hints: a panel of its own, two rows of three, so the words stay big in every language
   {
-    y += 8 * s;
-    float kx = x + 2 * s, ky = y + 10 * s;
+    y += 6 * s;
     struct H { const char* key; const char* word; };
     bool text = v.filtering;
     H hints[] = {{"\xE2\x86\x91\xE2\x86\x93", "ui.h.move"}, {"\xE2\x86\x90\xE2\x86\x92", "ui.h.change"}, {"Enter", "ui.h.select"},
                  {text ? "Esc" : "Bksp", "ui.h.back"}, {"F11", "ui.h.bind"}, {"Ctrl+F", "ui.h.search"}};
-    for (auto& h : hints) {
-      const char* word = i18n::T(h.word);
-      float kw = Measure(F().row, 12.5f * s, h.key).x + 12 * s;
-      float ww = Measure(F().body, 12.5f * s, word).x;
-      if (kx + kw + ww + 6 * s > x + W) break;
-      KeyCap(dl, kx + kw, ky, s, h.key, false, 0.9f);
-      Text(dl, F().body, 12.5f * s, {kx + kw + 5 * s, ky - 8 * s}, IM_COL32(205, 208, 220, 200), word);
-      kx += kw + ww + 16 * s;
+    const float line = 28 * s, fs = 16 * s, ph = line * 2 + 10 * s;
+    dl->AddRectFilled({x, y}, {x + W, y + ph}, Rgb(10, 10, 14, al * 0.9f));
+    float col[3] = {};   // column widths from their widest entry; the rest is shared as gaps
+    for (int i = 0; i < 6; i++)
+      col[i % 3] = std::max(col[i % 3], KeyCapWidth(s, hints[i].key) + 7 * s + Measure(F().body, fs, i18n::T(hints[i].word)).x);
+    const float gap = std::max(4 * s, (W - pad * 2 - col[0] - col[1] - col[2]) * 0.5f);
+    for (int i = 0; i < 6; i++) {
+      float kx = x + pad;
+      for (int k = 0; k < i % 3; k++) kx += col[k] + gap;
+      const float ky = y + 5 * s + line * (i / 3 + 0.5f), kw = KeyCapWidth(s, hints[i].key);
+      KeyCap(dl, kx + kw, ky, s, hints[i].key, false);
+      Text(dl, F().body, fs, {kx + kw + 7 * s, ky - Measure(F().body, fs, "A").y * 0.5f}, IM_COL32(226, 228, 238, 255), i18n::T(hints[i].word));
     }
   }
 
@@ -436,9 +459,9 @@ void DrawMenu(const View& v, float dt) {
     dl->AddRect({cx0, cy0}, {cx0 + cw, cy0 + ch}, pal.a, 8 * s, 0, 1.5f * s);
     float pulse = 0.5f + 0.5f * std::sin(NowMs() / 160.0f);
     std::string tgt = Ellipsize(F().title, 19 * s, v.bindTarget, cw - 32 * s);
-    Text(dl, F().title, 12 * s, {cx0 + 16 * s, cy0 + 12 * s}, WithAlpha(pal.a, 0.6f + 0.4f * pulse), Upper(i18n::T("ui.bind.title")).c_str());
+    Text(dl, F().title, 13 * s, {cx0 + 16 * s, cy0 + 11 * s}, WithAlpha(pal.a, 0.6f + 0.4f * pulse), Upper(i18n::T("ui.bind.title")).c_str());
     Text(dl, F().title, 19 * s, {cx0 + 16 * s, cy0 + 30 * s}, kWhite, tgt.c_str());
-    dl->AddText(FontOr(F().body), 13.5f * s, {cx0 + 16 * s, cy0 + 60 * s}, IM_COL32(200, 204, 215, 255), v.bindPrompt.c_str(), nullptr, cw - 32 * s);
+    dl->AddText(FontOr(F().body), 15 * s, {cx0 + 16 * s, cy0 + 60 * s}, IM_COL32(200, 204, 215, 255), v.bindPrompt.c_str(), nullptr, cw - 32 * s);
   }
 
   // Preview card for list entries (opposite side)
@@ -449,7 +472,7 @@ void DrawMenu(const View& v, float dt) {
     float wrap = pw - pad * 2;
     const ListEntry& e = *v.preview;
     ImVec2 ns = FontOr(F().title)->CalcTextSizeA(24 * s, FLT_MAX, wrap, e.name.c_str());
-    ImVec2 dsz = FontOr(F().body)->CalcTextSizeA(14 * s, FLT_MAX, wrap, e.detail.c_str());
+    ImVec2 dsz = FontOr(F().body)->CalcTextSizeA(16 * s, FLT_MAX, wrap, e.detail.c_str());
     // Thumbnail on top of the card, full width, once it is loaded (missing files show nothing).
     unsigned long long tex = 0;
     int iw = 0, ih = 0;
@@ -468,11 +491,11 @@ void DrawMenu(const View& v, float dt) {
     }
     dl->AddText(FontOr(F().title), 24 * s, {px + pad, yy}, kWhite, e.name.c_str(), nullptr, wrap);
     yy += ns.y + 2 * s;
-    Text(dl, F().row, 14 * s, {px + pad, yy}, pal.a, e.sub.c_str());
+    Text(dl, F().row, 15 * s, {px + pad, yy}, pal.a, e.sub.c_str());
     yy += 22 * s;
     dl->AddLine({px + pad, yy}, {px + pw - pad, yy}, Rgb(60, 62, 76), 1);
     yy += 10 * s;
-    dl->AddText(FontOr(F().body), 14 * s, {px + pad, yy}, IM_COL32(200, 204, 215, 255), e.detail.c_str(), nullptr, wrap);
+    dl->AddText(FontOr(F().body), 16 * s, {px + pad, yy}, IM_COL32(228, 230, 240, 255), e.detail.c_str(), nullptr, wrap);
   }
 }
 

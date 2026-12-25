@@ -28,13 +28,6 @@ constexpr uint32_t kTakeMode = 0xB0117842;     // fixed argument the game's remo
 constexpr uint8_t kTakeFlags = 0x22;           // flags byte the game's removal wrapper passes
 constexpr uint32_t kNullStatus = 0xAB3CD80;    // global: status written when nothing happened
 constexpr uint32_t kPriceRoot = 0xABB9AA8;     // global: price list root
-constexpr uint32_t kAtmApp = 0x81B00DFB;       // UI app id of the ATM
-
-namespace N {
-constexpr uint64_t APP_IS_OPEN = 0xD37D3779046E96A2;  // (u32 app) -> bool
-constexpr uint64_t APP_OPEN = 0xC05AC6E32BFBAC7F;     // (u32 app) -> bool
-constexpr uint64_t APP_CLOSE = 0x373CB2F4F4390173;    // (u32 app)
-}  // namespace N
 
 // Byte proofs (checked against the game binary).
 constexpr const char* kGiveProof = "4D 85 C9 0F 8F A7 7E CC 01 8B 05 41 04 94 09 89 02 C3";
@@ -96,7 +89,7 @@ CPV_STRINGS(kStrings) = {
     {"money.xferv", "Transfer amount", "Quantia da transferência", "Cantidad a transferir"},
     {"money.xferv.d", "How much to move (at most what the source holds). Type the exact amount with the number keys and press Enter (Esc cancels, Ctrl+V pastes), or use Left/Right for common amounts.", "Quanto mover (no máximo o que a origem tem). Digite o valor exato com as teclas numéricas e aperte Enter (Esc cancela, Ctrl+V cola), ou use Esquerda/Direita para valores comuns.", "Cuánto mover (como mucho lo que tiene el origen). Escribe la cantidad exacta con las teclas numéricas y pulsa Enter (Esc cancela, Ctrl+V pega), o usa Izquierda/Derecha para cantidades comunes."},
     {"money.xfer", "Transfer", "Transferir", "Transferir"},
-    {"money.xfer.d", "EXPERIMENTAL. Pays into the destination first through the game's own payment, then takes exactly what arrived out of the source, so the source is only touched once the money landed. Limits apply: bank tiers, and the cash limit for cash and stash. Saved with your game.", "EXPERIMENTAL. Deposita primeiro no destino pelo pagamento do próprio jogo e depois tira da origem exatamente o que chegou, então a origem só é mexida depois que o dinheiro entrou. Limites valem: faixas do banco e o limite de dinheiro para bolso e esconderijo. Fica no save.", "EXPERIMENTAL. Ingresa primero en el destino con el pago del propio juego y luego quita del origen exactamente lo que llegó, así el origen solo se toca cuando el dinero entró. Valen los límites: niveles del banco y el límite de efectivo para bolsillo y alijo. Queda en tu partida."},
+    {"money.xfer.d", "EXPERIMENTAL. Pays into the destination first through the game's own payment, then takes exactly what arrived out of the source. If the source can't be charged, the transfer is undone. Takes about 3 seconds. Limits apply: bank tiers, and the cash limit for cash and stash. Saved with your game.", "EXPERIMENTAL. Deposita primeiro no destino pelo pagamento do próprio jogo e depois tira da origem exatamente o que chegou. Se a origem não puder ser cobrada, a transferência é desfeita. Leva uns 3 segundos. Limites valem: faixas do banco e o limite de dinheiro para bolso e esconderijo. Fica no save.", "EXPERIMENTAL. Ingresa primero en el destino con el pago del propio juego y luego quita del origen exactamente lo que llegó. Si no se puede cobrar al origen, la transferencia se deshace. Tarda unos 3 segundos. Valen los límites: niveles del banco y el límite de efectivo para bolsillo y alijo. Queda en tu partida."},
     {"money.mail", "Sweep mailbox cash", "Recolher dinheiro das caixas de correio", "Recoger efectivo de los buzones"},
     {"money.mail.d", "EXPERIMENTAL. Moves the cash waiting in your mailbox drops into your bank (what does not fit goes to your pocket). Mailbox storage opens later in the story. Saved with your game.", "EXPERIMENTAL. Move o dinheiro esperando nas caixas de correio para o banco (o que não couber vai para o bolso). As caixas abrem mais adiante na história. Fica no save.", "EXPERIMENTAL. Mueve el efectivo que espera en tus buzones al banco (lo que no cabe va al bolsillo). Los buzones se abren más adelante en la historia. Queda en tu partida."},
     {"money.crypto", "Add 100 DacityCoin", "Adicionar 100 DacityCoin", "Añadir 100 DacityCoin"},
@@ -108,8 +101,6 @@ CPV_STRINGS(kStrings) = {
     {"money.stashv.d", "The stash balance Set stash aims for. Type the exact amount with the number keys and press Enter (Esc cancels, Ctrl+V pastes), or use Left/Right for common amounts.", "O saldo do esconderijo que Definir esconderijo busca. Digite o valor exato com as teclas numéricas e aperte Enter (Esc cancela, Ctrl+V cola), ou use Esquerda/Direita para valores comuns.", "El saldo del alijo que busca Fijar alijo. Escribe la cantidad exacta con las teclas numéricas y pulsa Enter (Esc cancela, Ctrl+V pega), o usa Izquierda/Derecha para cantidades comunes."},
     {"money.stashset", "Set stash", "Definir esconderijo", "Fijar alijo"},
     {"money.stashset.d", "Makes your stash exactly the target through the game's own payments: money added goes to the safehouse first, lowering takes the difference out (experimental). Kept in your save: save manually first. You get a stash as the story goes on and it shares your cash limit, which also grows with the story, so only what fits goes in.", "Deixa o esconderijo exatamente no valor pelos pagamentos do próprio jogo: o que entra vai primeiro para o refúgio, diminuir tira a diferença (experimental). Fica no save: salve manualmente antes. O esconderijo aparece conforme a história avança e divide o limite de dinheiro, que também cresce com a história, então só entra o que cabe.", "Deja tu alijo exactamente en el valor con los pagos del propio juego: lo que entra va primero al piso franco, bajarlo quita la diferencia (experimental). Queda en tu partida: guarda a mano antes. El alijo llega al avanzar la historia y comparte tu límite de efectivo, que también crece con la historia, así que solo entra lo que cabe."},
-    {"money.atm", "Open ATM anywhere", "Abrir caixa eletrônico", "Abrir cajero en cualquier lugar"},
-    {"money.atm.d", "Opens the game's ATM screen wherever you are, to deposit or withdraw. Press again to close it.", "Abre a tela de caixa eletrônico do jogo onde você estiver, para depositar ou sacar. Aperte de novo para fechar.", "Abre la pantalla del cajero del juego donde estés, para ingresar o retirar. Pulsa otra vez para cerrarla."},
 
     {"money.sec.shops", "Shops", "Lojas", "Tiendas"},
     {"money.free", "Free shopping", "Compras grátis", "Compras gratis"},
@@ -162,15 +153,14 @@ CPV_STRINGS(kStrings) = {
     {"money.msg.xsame", "Pick two different accounts and an amount.", "Escolha duas contas diferentes e uma quantia.", "Elige dos cuentas distintas y una cantidad."},
     {"money.msg.xempty", "The source account is empty.", "A conta de origem está vazia.", "La cuenta de origen está vacía."},
     {"money.msg.xfull", "Nothing arrived: the destination is full or not open yet. Nothing was taken.", "Nada chegou: o destino está cheio ou ainda não abriu. Nada foi tirado.", "No llegó nada: el destino está lleno o aún no se abre. No se quitó nada."},
+    {"money.msg.xbusy", "Still moving money, wait a moment.", "Ainda movendo dinheiro, espere um instante.", "Aún se está moviendo dinero, espera un momento."},
+    {"money.msg.xundone", "The game would not take the money out of the source, so the transfer was undone.", "O jogo não deixou tirar o dinheiro da origem, então a transferência foi desfeita.", "El juego no dejó sacar el dinero del origen, así que la transferencia se deshizo."},
     {"money.msg.xdone", "Moved $%s.", "Movido $%s.", "Movido $%s."},
     {"money.msg.xpart", "$%s arrived but only $%s left the source. Check your balances.", "$%s chegou mas só $%s saiu da origem. Confira os saldos.", "Llegaron $%s pero solo salieron $%s del origen. Revisa tus saldos."},
     {"money.msg.nomail", "No mailbox cash storage in this save yet.", "Ainda não há caixas de correio neste save.", "Aún no hay buzones en esta partida."},
     {"money.msg.mailempty", "No cash waiting in your mailbox drops.", "Nenhum dinheiro esperando nas caixas de correio.", "No hay efectivo esperando en tus buzones."},
     {"money.msg.swept", "Swept $%s from your mailbox drops.", "Recolhido $%s das caixas de correio.", "Recogido $%s de los buzones."},
     {"money.msg.earn", "Earnings bonus: +$%s.", "Bônus de ganhos: +$%s.", "Bono de ganancias: +$%s."},
-    {"money.msg.atmopen", "ATM open. Press again to close it.", "Caixa eletrônico aberto. Aperte de novo para fechar.", "Cajero abierto. Pulsa otra vez para cerrarlo."},
-    {"money.msg.atmclosed", "ATM closed.", "Caixa eletrônico fechado.", "Cajero cerrado."},
-    {"money.msg.atmfail", "The ATM can't open right now.", "O caixa eletrônico não pode abrir agora.", "El cajero no puede abrirse ahora."},
     {"money.sec.econ", "Economy extras (experimental)", "Extras de economia (experimental)", "Extras de economía (experimental)"},
     {"money.nofees", "No fees", "Sem taxas", "Sin tarifas"},
     {"money.nofees.d", "EXPERIMENTAL. Service fees (the game's FEE_ prices, e.g. garage and grooming services) cost $0 while on; they come back when you switch it off. Shop items keep their price unless Free shopping is also on.", "EXPERIMENTAL. Taxas de serviço (os preços FEE_ do jogo, como garagem e barbearia) custam $0 enquanto ligado; voltam ao desligar. Itens de loja mantêm o preço, a não ser que Compras grátis também esteja ligado.", "EXPERIMENTAL. Las tarifas de servicios (los precios FEE_ del juego, como taller y peluquería) cuestan $0 mientras esté activo; vuelven al desactivarlo. Los artículos de tienda mantienen su precio salvo que Compras gratis también esté activo."},
@@ -1061,31 +1051,86 @@ bool Withdraw(int acct, int64_t amount) {
   if (acct == kPocket) return Take(amount);
   return TakeFrom(acct == kBank ? kBankBoxes : kStashBoxes, acct == kBank ? 2 : 1, amount) > 0;
 }
+// Payments settle a moment after the call, so every step reads the balances kSettleMs later: deposit,
+// see what arrived, take that much from the source, check. If the source gives less, the difference
+// is taken back out of the destination, so a transfer never creates money.
+bool g_moving = false;         // a transfer or mailbox sweep is running (script thread)
+uint64_t g_movingSince = 0;
+bool StartMoving() {
+  if (g_moving && NowMs() - g_movingSince < 15000) { ui::NotifyKey("money.msg.xbusy"); return false; }
+  g_moving = true;
+  g_movingSince = NowMs();
+  g_ownUntil = NowMs() + 4000 + 4 * kSettleMs;
+  return true;
+}
+using Balances = std::array<int64_t, kAccts>;
+bool ReadBalances(Balances& b) {
+  int64_t v[kAccts];
+  if (!ReadAll(v)) return false;
+  std::copy(std::begin(v), std::end(v), b.begin());
+  return true;
+}
+void PublishBalances(const Balances& b) {
+  int64_t v[kAccts];
+  std::copy(b.begin(), b.end(), std::begin(v));
+  Publish(v);
+}
+void FinishTransfer(int from, int to, int64_t got, int64_t out) {
+  g_moving = false;
+  if (out >= got) { ui::NotifyKey("money.msg.xdone", Money(got).c_str()); return; }
+  // The source gave less than what arrived: take the rest back out of the destination.
+  const int64_t extra = got - out;
+  Balances m;
+  if (!ReadBalances(m)) { ui::NotifyKey("money.msg.xpart", Money(got).c_str(), Money(out).c_str()); return; }
+  g_moving = true;
+  const bool back = Withdraw(to, extra);
+  Later(kSettleMs, [=] {
+    g_moving = false;
+    Balances a;
+    if (!ReadBalances(a)) { ui::NotifyKey("money.msg.xpart", Money(got).c_str(), Money(out).c_str()); return; }
+    PublishBalances(a);
+    const int64_t undone = m[to] - a[to];
+    Log("money: transfer - %s gave only %lld of %lld, took %lld back from %s (%s)", kGetters[from].name, (long long)out,
+        (long long)got, (long long)undone, kGetters[to].name, back ? "accepted" : "refused");
+    if (undone < extra) ui::NotifyKey("money.msg.xpart", Money(got - std::max<int64_t>(0, undone)).c_str(), Money(out).c_str());
+    else if (out > 0) ui::NotifyKey("money.msg.xdone", Money(out).c_str());
+    else ui::NotifyKey("money.msg.xundone");
+  });
+}
 void Transfer() {
   const int from = std::clamp(g_xferFrom, 0, 2), to = std::clamp(g_xferTo, 0, 2);
   const int64_t want = Amount(g_xferAmt);
-  int64_t b[kAccts], m[kAccts], a[kAccts];
-  if (!ReadAll(b) || !ItemStore()) { ui::NotifyKey("money.msg.nostore"); return; }
+  Balances b;
+  if (!ReadBalances(b) || !ItemStore()) { ui::NotifyKey("money.msg.nostore"); return; }
   if (from == to || want <= 0) { ui::NotifyKey("money.msg.xsame"); return; }
+  if (from == kPocket && g_takeBlocked) { ui::NotifyKey("money.msg.takeoff"); return; }
   const int64_t amount = std::min(want, b[from]);
   if (amount <= 0) { ui::NotifyKey("money.msg.xempty"); return; }
-  g_ownUntil = NowMs() + 4000;
+  if (!StartMoving()) return;
   const bool dep = Deposit(to, amount);
-  if (!ReadAll(m)) { ui::NotifyKey("money.msg.refused"); return; }
-  const int64_t got = m[to] - b[to];
-  Log("money: transfer %s -> %s %lld: deposit %s, %lld arrived", kGetters[from].name, kGetters[to].name, (long long)amount, dep ? "accepted" : "refused", (long long)got);
-  if (got <= 0) { Publish(m); ui::NotifyKey("money.msg.xfull"); return; }
-  const bool wd = Withdraw(from, got);
-  if (!ReadAll(a)) { ui::NotifyKey("money.msg.refused"); return; }
-  Publish(a);
-  const int64_t out = m[from] - a[from];
-  Log("money: transfer debit %lld from %s -> %s, %lld left it", (long long)got, kGetters[from].name, wd ? "accepted" : "refused", (long long)out);
-  if (out == got) ui::NotifyKey("money.msg.xdone", Money(got).c_str());
-  else ui::NotifyKey("money.msg.xpart", Money(got).c_str(), Money(out).c_str());
+  Later(kSettleMs, [=] {
+    Balances m;
+    if (!ReadBalances(m)) { g_moving = false; ui::NotifyKey("money.msg.refused"); return; }
+    // Money you earned meanwhile is not part of the transfer.
+    const int64_t got = std::min(amount, m[to] - b[to]);
+    Log("money: transfer %s -> %s %lld: deposit %s, %lld arrived", kGetters[from].name, kGetters[to].name, (long long)amount,
+        dep ? "accepted" : "refused", (long long)got);
+    if (got <= 0) { g_moving = false; PublishBalances(m); ui::NotifyKey("money.msg.xfull"); return; }
+    const bool wd = Withdraw(from, got);
+    Later(kSettleMs, [=] {
+      Balances a;
+      if (!ReadBalances(a)) { g_moving = false; ui::NotifyKey("money.msg.refused"); return; }
+      PublishBalances(a);
+      const int64_t out = std::max<int64_t>(0, m[from] - a[from]);
+      Log("money: transfer debit %lld from %s -> %s, %lld left it", (long long)got, kGetters[from].name, wd ? "accepted" : "refused",
+          (long long)out);
+      FinishTransfer(from, to, got, out);
+    });
+  });
 }
 
 void SweepMailbox() {
-  int64_t b[kAccts], a[kAccts];
+  int64_t b[kAccts];
   if (!ReadAll(b) || !ItemStore()) { ui::NotifyKey("money.msg.nostore"); return; }
   const uintptr_t player = ent::LocalPlayer();
   uint64_t G = 0;
@@ -1097,29 +1142,35 @@ void SweepMailbox() {
   Log("money: mailbox - %d record(s), $%lld waiting", c.n, (long long)waiting);
   if (c.n == 0) { ui::NotifyKey("money.msg.nomail"); return; }
   if (waiting <= 0) { ui::NotifyKey("money.msg.mailempty"); return; }
-  g_ownUntil = NowMs() + 4000;
-  // Deposit first (bank, then the rest as cash), then take what arrived out of the mailboxes.
+  if (!StartMoving()) return;
+  // Deposit first (bank, then the rest as cash), then take what arrived out of the mailboxes. Each step
+  // reads the balances after the payment has settled.
+  Balances b0;
+  std::copy(std::begin(b), std::end(b), b0.begin());
+  auto finish = [waiting](int64_t got) {
+    const int64_t took = got > 0 ? TakeFrom(kMailBoxes, (int)std::size(kMailBoxes), got) : 0;
+    Log("money: mailbox - waiting %lld, deposited %lld, debit planned %lld", (long long)waiting, (long long)got, (long long)took);
+    Later(kSettleMs, [got] {
+      g_moving = false;
+      Balances a;
+      if (ReadBalances(a)) PublishBalances(a);
+      if (got <= 0) ui::NotifyKey("money.msg.xfull");
+      else ui::NotifyKey("money.msg.swept", Money(got).c_str());
+    });
+  };
   PayInto(kBankBoxes, 2, waiting);
-  int64_t m[kAccts];
-  if (!ReadAll(m)) { ui::NotifyKey("money.msg.refused"); return; }
-  int64_t got = std::max<int64_t>(0, m[kBank] - b[kBank]);
-  if (got < waiting) { Give(kCash, waiting - got); if (ReadAll(m)) got = std::max<int64_t>(0, m[kBank] - b[kBank]) + std::max<int64_t>(0, m[kPocket] - b[kPocket]); }
-  const int64_t took = got > 0 ? TakeFrom(kMailBoxes, (int)std::size(kMailBoxes), got) : 0;
-  if (ReadAll(a)) Publish(a);
-  Log("money: mailbox - waiting %lld, deposited %lld, debit planned %lld", (long long)waiting, (long long)got, (long long)took);
-  if (got <= 0) ui::NotifyKey("money.msg.xfull");
-  else ui::NotifyKey("money.msg.swept", Money(got).c_str());
-}
-
-void ToggleAtm() {
-  if (native::Call<uint64_t>(N::APP_IS_OPEN, kAtmApp) & 0xFF) {
-    native::Call(N::APP_CLOSE, kAtmApp);
-    ui::NotifyKey("money.msg.atmclosed");
-    return;
-  }
-  if (native::Call<uint64_t>(N::APP_OPEN, kAtmApp) & 0xFF) { ui::NotifyKey("money.msg.atmopen"); return; }
-  native::Call(N::APP_CLOSE, kAtmApp);
-  ui::NotifyKey("money.msg.atmfail");
+  Later(kSettleMs, [=] {
+    Balances m;
+    if (!ReadBalances(m)) { g_moving = false; ui::NotifyKey("money.msg.refused"); return; }
+    const int64_t inBank = std::clamp<int64_t>(m[kBank] - b0[kBank], 0, waiting);
+    if (inBank >= waiting) { finish(inBank); return; }
+    Give(kCash, waiting - inBank);
+    Later(kSettleMs, [=] {
+      Balances c2;
+      const int64_t inCash = ReadBalances(c2) ? std::clamp<int64_t>(c2[kPocket] - m[kPocket], 0, waiting - inBank) : 0;
+      finish(inBank + inCash);
+    });
+  });
 }
 
 // ---- game name table (EXPERIMENTAL) -----------------------------------------------------------
@@ -1907,7 +1958,6 @@ CPV_GROUP(Money, 15) {
   m.ToggleInt("money.earn", &g_earn, &g_earnX, 2, 10, 1, "x%d").When(ok, "common.unavailable");
 
   m.Separator("money.sec.bankops");
-  m.Action("money.atm", [] { script::Run(&ToggleAtm); }).When(ready, "ui.notready");
   auto payOk = [ok] { return ok() && payProven.load() == 1; };
   amountRow("money.bankv", &g_bankTo, 0, kSetPresets);
   m.Action("money.bankset", [] { script::Run([] { SetAccount(kBank); }); }).Confirm().When(payOk, "common.unavailable");

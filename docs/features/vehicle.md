@@ -12,13 +12,29 @@ argument values from known call sites. All run on the script thread.
 
 | id | mechanism | confidence |
 |---|---|---|
-| veh.repair | SET_VEHICLE_FIXED 0x562E51A9867EED7D (H); SET_VEHICLE_ENGINE_HEALTH 0x27AF2B2CB362AC7B (H, 1.0f); SET_VEHICLE_BODY_HEALTH 0x0D73985FAA33551B (H, 1.0f). Health is normalised 0..1 in this build (handler clamps). | verified |
+| veh.repair | SET_VEHICLE_FIXED 0x562E51A9867EED7D (H); SET_VEHICLE_ENGINE_HEALTH 0x27AF2B2CB362AC7B (H, 1.0f); SET_VEHICLE_BODY_HEALTH 0x0D73985FAA33551B (H, 1.0f). Health is normalised 0..1 in this build (handler clamps). Dirt is put back, see "Repair keeps the dirt" | verified |
 | veh.autorepair | same as veh.repair every 10 s while in a vehicle | verified |
 | veh.flip | SET_ENTITY_ROTATION 0x0121BBE16337CEB2 (H, Vec3{0,0,yaw}, order 2, false), then zero velocity (world::SetVelocity) and SET_ENTITY_ANGULAR_VELOCITY 0x6C024422F1CAC1EA (H, Vec3 0). Yaw = atan2(-vx, vy) of the last horizontal travel direction (> 3 m/s). | verified (yaw convention inferred) |
 | veh.boatnosink | SET_BOAT_SINKS_WHEN_WRECKED 0x5FEE15E29D592CE8 (H, false); worker looks up the boat component and no-ops on other vehicles; undone with true on exit | verified |
-| veh.clean | SET_VEHICLE_DIRT_LEVEL 0xAB0EAE71BC5183FC (H, 0.0f); worker range-checks [0,1] | verified |
+| veh.clean | WASH_VEHICLE 0x64F3F1110638A77E (H): worker 0x4AA4B50 empties every dirt layer, then SET_VEHICLE_DIRT_LEVEL 0xAB0EAE71BC5183FC (H, 0.0f) | verified |
 | veh.keepclean | same every 5 s | verified |
 | veh.unlock | SET_DOORS_LOCKED 0xF8A2AA2669087595 (H, 1 = unlocked) + hotwire flags 0xE0EF4FFB6A7C23C7 and 0xEF7185CF3B34C7C6 (H, false); current vehicle or world::LastVehicle() | verified |
+
+### Repair keeps the dirt (v1.3.0, works in game)
+SET_VEHICLE_FIXED only raises flags; the game repairs, and washes, a moment later. So the dirt is read before
+the repair and whatever drops is set back every tick for 2.5 s (not with Keep vehicle clean; Wash cancels it).
+- Vehicle component 0x16: four layers 0..1 at `+0xB0`, `+0xB4`, `+0xB8`, `+0xBC` (mud), with lock bytes `+0x40`,
+  `+0x41`, `+0x3F`, `+0x42`. Setters 0x967370, 0x506FDA0, 0x506FE30, 0x506FEA0 `(component, float, lock, 0, 0)` also
+  refresh the paint. `+0xA4` is rain wetness (left alone). Dirt level: draw data (0x4F56F90 of `[entity+0x28]`) `+0x678`.
+- expect: a dirty, dented car is repaired and stays dirty (it may look clean for one frame).
+- log: `vehicle: repaired, dirt kept (before / lowest / now: ...)`: "lowest" below "before" shows which layer the
+  repair cleans. `vehicle: dirt data not readable, ...` = the car is washed as before.
+- risk: new bodywork may lose dirt that is painted per part and not held in these values.
+
+## Horn boost (`veh.hornboost`, Vehicle > Driving, `core_features.cpp`)
+Controller only (v1.3.0): while the left stick is pressed (L3, the horn; Xbox and PlayStation pads through
+`input::PadState`), adds 30 m/s per second along the travel direction. Menu closed, game focused.
+- log: `vehicle: horn boost pushing at N m/s (logged once)`. Status: works in game.
 
 ## Doors, lights & sirens - removed
 > Removed from the menu on 2026-12-20 at the user's request: the whole section (doors, windows, engine, lights, siren, indicators).
@@ -29,7 +45,6 @@ argument values from known call sites. All run on the script thread.
 |---|---|---|
 | veh.speed | POWER_INCREASE 0xAD41E5E73182066B (H, clamp(mult,1,5) - 1); 0 = stock. Re-sent every 2 s; reset to 0 on exit | verified |
 | veh.speedlimit | clamps horizontal velocity via world::Velocity/SetVelocity (core natives) | verified |
-| veh.hornboost | E held (menu closed, game window focused) adds 0.6 m/s per tick along travel direction | verified (core natives) |
 | veh.fuel | Unlimited fuel (`src/features/vehicle/vehicle_fuel.cpp`, group `VehicleFuel` 36, own "Fuel" separator). See below | experimental (fields byte-proven, in-game effect untested) |
 
 ### veh.nitro / veh.nitro.fit: Infinite nitro, Fit nitro kit (v1.2.0, experimental)

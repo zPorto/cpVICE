@@ -42,22 +42,6 @@ float g_w = 1920, g_h = 1080;
 std::atomic<bool> g_stImage{false}, g_stHook{false};
 std::atomic<size_t> g_stNatives{0};
 
-// Icon glyphs (Segoe Fluent Icons / Segoe MDL2 Assets private-use code points), UTF-8.
-const char* kIcoPlayer = "\xEE\x9D\xBB";    // U+E77B Contact
-const char* kIcoTeleport = "\xEE\x9C\x87";  // U+E707 MapPin
-const char* kIcoVehicle = "\xEE\xA0\x84";   // U+E804 Car
-const char* kIcoWorld = "\xEE\x9D\xB4";     // U+E774 Globe
-const char* kIcoProgress = "\xEE\x9F\x81";  // U+E7C1 Flag
-const char* kIcoHud = "\xEE\xA2\x90";       // U+E890 View
-const char* kIcoSettings = "\xEE\x9C\x93";  // U+E713 Setting
-const char* kIcoSearch = "\xEE\x9C\xA1";    // U+E721 Search
-const char* kIcoKeys = "\xEE\x9D\xA5";      // U+E765 KeyboardClassic
-const char* kIcoActive = "\xEE\xA5\x85";    // U+E945 LightningBolt
-const char* kIcoMoney = "\xEE\xA3\x87";     // U+E8C7 PaymentCard
-const char* kIcoWeapon = "\xEE\x9F\x88";    // U+E7C8 Record (target dot)
-const char* kIcoMove = "\xEE\xA0\x85";      // U+E805 Walk
-const char* kIcoDebug = "\xEE\xAF\xA8";     // U+EBE8 Bug
-
 // ---- navigation state --------------------------------------------------------------------
 struct NavFrame {
   enum Kind { PAGE, LIST, SEARCH, BINDS, PICK, ACTIVE } kind = PAGE;
@@ -375,7 +359,9 @@ Row MakeRow(Item* it) {
   r.item = it;
   r.label = Label(it);
   r.enabled = Avail(it);
-  r.icon = it->icon;
+  r.icon = it->icon ? it->icon : IconOf(it->id);
+  r.tab = it->sub && it->sub->parent == g_root;
+  if (!r.icon && (it->kind == Item::Kind::Page || it->kind == Item::Kind::List)) r.icon = "\uE8FD";   // BulletedList
   switch (it->kind) {
     case Item::Kind::Separator: r.separator = true; r.selectable = false; break;
     case Item::Kind::Info: r.right = ValueText(it); break;
@@ -413,7 +399,7 @@ void SectionChips(std::vector<Row>& rows) {
 }
 
 Row SepRow(const char* key, const std::string& chip = {}) {
-  Row r; r.label = i18n::T(key); r.separator = true; r.selectable = false; r.chip = chip;
+  Row r; r.label = i18n::T(key); r.icon = IconOf(key); r.separator = true; r.selectable = false; r.chip = chip;
   return r;
 }
 
@@ -454,12 +440,25 @@ std::string FrameTitle(const NavFrame& f) {
   return "";
 }
 
+const char* FrameIcon(const NavFrame& f) {
+  switch (f.kind) {
+    case NavFrame::PAGE: return IconOf(f.page->id);
+    case NavFrame::LIST: { const char* g = IconOf(f.list->id); return g ? g : "\uE8FD"; }   // BulletedList
+    case NavFrame::SEARCH: return IconOf("ui.search");
+    case NavFrame::BINDS: return IconOf("set.binds");
+    case NavFrame::PICK: return IconOf("hk.add");
+    case NavFrame::ACTIVE: return IconOf("ui.active");
+  }
+  return nullptr;
+}
+
 void BuildView(NavFrame& f, View& v) {
   v.rows.clear();
   v.filter = f.filter;
   v.filtering = false;
   v.preview = nullptr;
   v.title = FrameTitle(f);
+  v.icon = FrameIcon(f);
   v.crumbs.clear();
   for (size_t i = 1; i + 1 < g_stack.size(); i++) v.crumbs.push_back(FrameTitle(g_stack[i]));
 
@@ -528,7 +527,11 @@ void BuildView(NavFrame& f, View& v) {
     for (auto& [it, crumb] : Pool()) {
       if (it->kind != Item::Kind::Toggle || !it->b || !*it->b || it->id.rfind("set.", 0) == 0) continue;
       std::string tab = crumb.substr(0, crumb.find(" / "));
-      if (tab != lastTab) { Row s; s.label = tab; s.separator = true; s.selectable = false; v.rows.push_back(s); lastTab = tab; }
+      if (tab != lastTab) {
+        Row s; s.label = tab; s.separator = true; s.selectable = false;
+        for (auto& t : g_root->items) if (t->sub && tab == Label(t.get())) s.icon = IconOf(t->id);
+        v.rows.push_back(s); lastTab = tab;
+      }
       Row r = MakeRow(it);
       r.crumb = crumb;
       v.rows.push_back(r);
@@ -1188,8 +1191,8 @@ void Init() {
 
   // Root page: quick access first, then the tabs grouped in sections.
   auto& root = Root();
-  root.Action("ui.search", [] { PushKind(NavFrame::SEARCH); }).Value([] { return std::string("Ctrl+F"); }).NoSave().NoBind().Icon(kIcoSearch);
-  root.Action("ui.active", [] { PushKind(NavFrame::ACTIVE); }).NoSave().NoBind().Icon(kIcoActive);
+  root.Action("ui.search", [] { PushKind(NavFrame::SEARCH); }).Value([] { return std::string("Ctrl+F"); }).NoSave().NoBind();
+  root.Action("ui.active", [] { PushKind(NavFrame::ACTIVE); }).NoSave().NoBind();
   root.Action("ui.pause", [] { if (g_cfg.debug) TogglePauseAll(); })
       .Value([] { return g_paused.empty() ? std::string() : i18n::F("ui.pause.chip", (int)g_paused.size()); })
       .Hidden([] { return !g_cfg.debug; })
@@ -1210,15 +1213,11 @@ void Init() {
   Tab("hud");
   root.Action("ui.hotkeys", [] { PushKind(NavFrame::BINDS); })
       .Value([] { int n = 0; for (auto& [id, c] : g_binds) if (c > 0) n++; return n ? std::to_string(n) : std::string(); })
-      .NoSave().NoBind().Icon(kIcoKeys);
+      .NoSave().NoBind();
   Tab("settings");
   for (auto& it : root.items) {
     if (it->kind != Item::Kind::Page || !it->sub) continue;
     const std::string& t = it->sub->id;
-    it->icon = t == "player" ? kIcoPlayer : t == "teleport" ? kIcoTeleport : t == "vehicle" ? kIcoVehicle : t == "world" ? kIcoWorld
-             : t == "progress" ? kIcoProgress : t == "hud" ? kIcoHud : t == "settings" ? kIcoSettings
-             : t == "money" ? kIcoMoney : t == "weapon" ? kIcoWeapon : t == "move" ? kIcoMove
-             : t == "debug" ? kIcoDebug : nullptr;
     if (t == "debug") it->Hidden([] { return !g_cfg.debug; });
   }
 

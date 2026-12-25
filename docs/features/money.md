@@ -17,7 +17,6 @@ proof greys out the items with `common.unavailable`.
 | money.add | give 0x11FC930 `(itemStore, u32* status, u32 item, i64 amount, u32 reason 0x694CF143, u8* flags=0)`, proof `4D 85 C9 0F 8F A7 7E CC 01 8B 05 41 04 94 09 89 02 C3`. The game's planner (0x1408F8C70) puts it where it fits (pocket, up to the cash limit). Failure writes the sentinel at 0xAB3CD80 into status. The amount that landed is measured with the getters. | verified (game) |
 | money.set | target > cash: give the difference. target < cash: removal core 0x2EC18F0 `(itemStore, u32* status, u32 item, i64 amount, u32 0xB0117842, u32 reason 0x518E5C1C, u8* flags=0x22, u32 0)` — the exact arguments the game's own removal wrapper 0x11FC840 passes (reason 0x518E5C1C is what the game's "set item count" method 0x11FC770 uses). Amount is capped to pocket cash. Bank and stash are read before and after; if either dropped, lowering cash is switched off for the session. | verified layout; container policy inferred (runtime-guarded) |
 | money.earn | watches the total every 500 ms; a positive change not caused by the trainer (2 s settle after our own grants, 4 s after a load or character switch = entity pointer/id change) is paid again x(N-1) through give, capped at $5,000,000 per event. | verified building blocks |
-| money.atm | natives on app id 0x81B00DFB: 0xD37D3779046E96A2 is-open (u32)→bool, 0xC05AC6E32BFBAC7F open (u32)→bool, 0x373CB2F4F4390173 close (u32). Handlers read one u32 and write a u64 bool. | verified (handlers 0x44CE3B0, 0x44CE350, 0x44CE560) |
 | money.free / money.sell | price root P = [image+0xABB9AA8] (48 game refs; game binary-searches [P+0x30] with stride 0x28, u16 count at P+0x38). Buy list P+0x30/P+0x38, sell list P+0x60/P+0x68. Record 0x28 B: u32 id (sorted), +0x18 options*, +0x20 u16 n (≤0x40). Option 0x30 B: +0x10 prices*, +0x18 u16 n (≤0x40). Price {u32 item, u32 amount}; only item 0x7C407083 (cash) is patched. Free = 0, sell = orig × multiplier (cap 2e9). Originals kept; restore writes back only values that are still ours. Reload (root or record pointer changes) drops the old patches and re-applies. | verified (game code) |
 | money.items | the same give with item = joaat(item id). Item ids and display names from an item table (entries {name*, u32 joaat, u32 category, name*}); hashes checked = joaat(id). Bags/carriables (category 259), the phone and loot bags are left out. | verified hashes; give path verified |
 | money.bankset / money.stashset (+ amount rows money.bankv / money.stashv) | Raise: pays the difference through the game's own give core 0x2EC47E0 re-driven step by step with one change: the planner's policy argument. Core (exact 0x1B8 bytes proven, and the give entry 0x11FC930's `jg` must land on it): `txn = alloc 0x2EC2410(store, 0x694CF143, &flags 0, 0)`; `plan 0x8F8C70(store, cash, amount, &places, policy, 0)`; per place (0x38 B: +0/+8 non-null, +0x20 i64 amount > 0, +0x30 u32 tag ≠ 0) `request 0x2EBA520(req, cash, place.amount, &place, tag, u8 0, 0x694CF143, &copy of 16 B at 0xABB6900, 0, u8 1)` (10 args, own SEH-guarded call), `add 0x15A4F20(txn, req, 0)`, `destroy 0xBFE920(req)`; if u32 txn+0x16C ≠ 0 `commit 0xDAABA0(store, &status, &txn)`, else `txn->vtbl[3](txn, 1)`. Places vector {u32 cap 4, u32 count, ptr data, inline 4×0x38}; a heap vector is freed with 0x4D9C130. Every callee is the rel32 target at its core call site (+0x37/+0x80/+0x109/+0x118/+0x120/+0x152/+0x1B1) and has its own prologue proof; null id and sentinel are the core's rip targets (+0xCE, +0x159). Policy: with policy = 0 the planner (call at +0x39) asks 0x3339ED0, which reads the item's attribute 0xE4DF46D5 and tail-jumps (+0x58) to 0x3338D40 = lookup of a container hash in the registry table [0xABB75A0]+0xB0 (sorted 0x20-B entries, returns entry+8). We call 0x3338D40 with the account's container (bank: 0x545AA73A then 0x3CC9BCDC; stash: 0xA1768710). The game then decides what fits. Result measured with the getters; a change to another balance is logged as a WARNING (no longer blocks). Raising a bank that holds money: empty it with the removal route below, check it reads $0, pay the new total, and if the bank still reads $0 pay the old balance back. | verified route (game bytes); not run here |
@@ -124,10 +123,13 @@ the raise: item 0xD087F6E2 or key 0x5A709045.
   withdraw exactly that from the source (cash: removal core, pocket; bank/stash: TakeFrom).
   - expect: "Moved $X". Log: `transfer cash -> bank N: deposit accepted, M arrived`, `transfer debit M from cash ->
     accepted, M left it`.
-  - risk: if the debit fails, money is duplicated ("$X arrived but only $Y left the source"); bank/stash debit
-    uses the experimental removal route.
+  - v1.3.0: every step reads the balances 1.2 s after the payment. Before, they were read at once, looked unchanged
+    ("0 arrived"), and the source was never charged. If the source gives less, the rest is taken back out of the
+    destination. Log: `transfer - cash gave only A of B, took C back from bank`.
+  - risk: if the take-back fails too, money is duplicated (message "$X arrived but only $Y left the source"). Do
+    not save, sleep or close the game during the ~3 s. Untested in game.
 - Mailbox sweep: containers 0x10CBEFEC, 0x809F0363, 0xF8A15633, 0xFC1A7563, 0x1BC8DA6F. Waiting cash read with the record walker; deposit into bank, rest into cash, then TakeFrom
-  the mailboxes.
+  the mailboxes. Same 1.2 s wait between steps since v1.3.0 (it could pay both bank and cash).
   - expect: "Swept $X from your mailbox drops". Log: `mailbox - k record(s), $N waiting`, `mailbox - waiting N,
     deposited M, debit planned P`.
   - risk: if the mailbox debit fails the cash is duplicated; mailbox containers may not have policies (nothing
@@ -211,3 +213,26 @@ to 24 peds within 35 m, not the player, archetype [e+0x20] u32 +0x264 = 0 or 0xF
 - Stash: appears as the story progresses (safehouse/motel/apartment); the safehouse stash appears to share the cash limit (which also grows with progression). Only what fits goes in.
 - Pocket cash: capped by the story (the user's 1.0.2.1 log: $20,000 early on, "add 5000 -> refused, cash 20000").
 - Every payment is a real game transaction and is saved with the game: the descriptions ask for a manual save first.
+
+## ATM screen (not in the trainer: removed in v1.3.0, notes for a future try)
+The game's UI is a set of apps held by a manager (`[image+0x9E24E10]`: `+0x20` {u32 id, app*}[] sorted by id, `+0x28` u16
+count); ids are name hashes ("map", "pause_menu", "shop_menu", "atm" = 0x81B00DFB). Launch 0x1DB5050 (id, entry), is active
+0x1883D80 (id), close 0x44D0B30 (id, 0).
+- Tried 1: natives 0xC05AC6E32BFBAC7F / 0xD37D3779046E96A2 / 0xD89EAB9077B010AB. They show a named *slide deck* in app
+  0xA053BDA2, not an app. Nothing happens.
+- Tried 2: launch 0x1DB5050("atm", 0). The app becomes active at once (result 0) but draws nothing. Using a real ATM 40 s later
+  crashed: null object read (field +0x40) in the script interpreter, title+0x3DE5770. Likely cause: the app was active without
+  the data the ATM script prepares for it. **Do not launch it bare.**
+- Recorded at a real ATM (2026-12-25 log, two uses, no crash without our launch): one launch call per use, ("atm", entry
+  0xFD357DE8), result 0; the app is active until the player leaves. No script program starts or ends, so an already running
+  one drives it. The entry is not in the exe and its name is unknown. Recorded with a pass-through hook on 0x1DB5050 plus a
+  0.1 s poll of the active apps and script threads.
+- Tried 3: launch with that entry, on foot, no other ATM in use. Launch accepted (result 0, app active), but the user saw no
+  working ATM and the game closed the app by itself after 3.2 s. So the entry alone is not enough: the ATM script most likely
+  has to prepare data or keep the app alive (not proven).
+- Next step for a future try: at a real ATM, trace the native calls the ATM script makes just before and after the launch
+  (launch native handler 0x5BABCC0), and compare with a bare launch. Or start the ATM script's own interaction instead of the app.
+- Proofs that matched 1.0.2.1:
+  - launch `41 56 56 57 53 48 83 EC 48 89 D3 89 CE E8 ?? ?? ?? ?? 48 85 C0 74 29 4C 8D 74 24 2C 89 DA 48 89 C7 4C 89 F1`
+  - active `56 48 83 EC 20 89 CE E8 ?? ?? ?? ?? 48 85 C0 74 15 0F B7 50 28 48 8B 48 20 41 89 F0 48 83 C4 20 5E E9`
+  - close `56 53 48 83 EC 28 89 D3 89 CE E8 ?? ?? ?? ?? 48 85 C0 74 0F 89 F1 89 DA 48 83 C4 28 5B 5E E9`

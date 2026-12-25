@@ -31,8 +31,18 @@ Why next to God mode: God mode sets the game's invincibility (`SET_PLAYER_INVINC
 health you take hits, react, ragdoll and bleed, the bar refills at once, and scripted deaths still
 happen.
 - expect: health bar back to full right after every hit; you can still be knocked over.
-- risk: one hit larger than your whole health (big explosion, long fall) can still kill within the
-  frame. Scripted deaths are not prevented (on purpose).
+- risk: one hit larger than your whole health (a big explosion) can still kill within the frame.
+  Scripted deaths are not prevented (on purpose).
+
+Falls and crashes (v1.3.0, works in game) can exceed the whole bar in one hit, so two things are added:
+1. Collision proof: SET_ENTITY_PROOFS mask bit 0x8, damage flag 2 (next to 0 bullet, 1 fire, 3 melee). That it
+   also covers falls is inferred from the flag order.
+2. Fall guard (`FallGuard`, shared with `pl.nofall`): SET_ENTITY_INVINCIBLE while falling faster than 7 m/s, or
+   tumbling (over 1.5 m/s, 8 s at most) after leaving a vehicle that moved faster than 6 m/s; ends 1.2 s after coming
+   to rest. Bullets hit normally the rest of the time.
+Both are undone when switched off, on a character switch and at unload.
+- expect: thrown off a bike at full speed or falling off a roof: you ragdoll and get up with full health.
+- log: `player: fall guard on (falling | left a moving vehicle, N m/s; logged once)`.
 - log: `player: infinite health refilled your health (logged once)`,
   `player: died while Infinite health was on (scripted death or one hit above full health)`.
 

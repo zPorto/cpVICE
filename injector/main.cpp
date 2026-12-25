@@ -15,8 +15,8 @@
 //
 // Update: on start, a background thread asks GitHub for the repository's latest release
 // (api.github.com/repos/<CPV_REPO>/releases/latest, WinHTTP, 6 s timeouts, no login). When its tag is
-// newer than CPV_VERSION, a dialog offers "Update now and restart" and an "Update" pill stays in the
-// header. Updating downloads the release zip (only from github.com/<CPV_REPO>/releases/download/,
+// newer than CPV_VERSION, a window shows that release's changelog (the release text on GitHub) with
+// "Update now and restart", and an "Update" pill stays in the header to open it again. Updating downloads the release zip (only from github.com/<CPV_REPO>/releases/download/,
 // SHA-256 checked against the digest GitHub lists), unpacks it with Windows' own tar.exe into
 // %TEMP%\cpVICE-update, unloads the trainer if it is loaded, renames the current files to *.old
 // (allowed even while in use), moves the new ones in, restarts the launcher and loads the trainer
@@ -30,6 +30,7 @@
 #include <shlobj.h>
 #include <tlhelp32.h>
 #include <winhttp.h>
+#include <windowsx.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -39,6 +40,7 @@
 #include <cstring>
 #include <cwchar>
 #include <string>
+#include <vector>
 #include <thread>
 #include <atomic>
 #include <bcrypt.h>
@@ -62,7 +64,7 @@ enum Str {
   S_T_OFF, S_T_LOADING, S_T_WAIT, S_T_WAIT_LONG, S_T_READY, S_T_UNLOADING, S_T_OLD,
   S_E_DLL, S_E_OPEN, S_E_LOAD, S_E_UNLOAD, S_E_OLD,
   S_HINT, S_UPD_BTN, S_UPD_TITLE, S_UPD_ASK, S_CLOSE,
-  S_UPD_NOW, S_UPD_NOTES, S_UPD_LATER, S_U_DL, S_U_INSTALL, S_U_UNLOAD, S_U_FAIL, S_U_DONE, S_U_LOCKED, S_COUNT
+  S_UPD_NOW, S_UPD_PAGE, S_UPD_LATER, S_N_TITLE, S_N_EMPTY, S_U_DL, S_U_INSTALL, S_U_UNLOAD, S_U_FAIL, S_U_DONE, S_U_LOCKED, S_COUNT
 };
 const wchar_t* kText[S_COUNT][3] = {
   {L"Trainer launcher", L"Inicializador do trainer", L"Lanzador del trainer"},
@@ -90,13 +92,15 @@ const wchar_t* kText[S_COUNT][3] = {
   {L"Log and settings are in %LOCALAPPDATA%\\cpVICE", L"Log e configurações ficam em %LOCALAPPDATA%\\cpVICE", L"Registro y ajustes están en %LOCALAPPDATA%\\cpVICE"},
   {L"Update v%s", L"Atualizar v%s", L"Actualizar v%s"},
   {L"cpVICE update", L"Atualização do cpVICE", L"Actualización de cpVICE"},
-  {L"A new version of cpVICE is available: v%s (you have v%s).",
-   L"Uma nova versão do cpVICE está disponível: v%s (você tem a v%s).",
-   L"Hay una nueva versión de cpVICE disponible: v%s (tienes la v%s)."},
+  {L"A new version is available. You have v%s.",
+   L"Há uma nova versão disponível. Você tem a v%s.",
+   L"Hay una nueva versión disponible. Tienes la v%s."},
   {L"Close this window after loading", L"Fechar esta janela depois de carregar", L"Cerrar esta ventana después de cargar"},
   {L"Update now and restart", L"Atualizar agora e reiniciar", L"Actualizar ahora y reiniciar"},
-  {L"What's new", L"Novidades", L"Novedades"},
+  {L"Open on GitHub", L"Abrir no GitHub", L"Abrir en GitHub"},
   {L"Later", L"Depois", L"Más tarde"},
+  {L"What's new in v%s", L"Novidades da v%s", L"Novedades de la v%s"},
+  {L"This version has no notes. Open it on GitHub for details.", L"Esta versão não tem notas. Abra no GitHub para ver detalhes.", L"Esta versión no tiene notas. Ábrela en GitHub para ver los detalles."},
   {L"Downloading update... %d%%", L"Baixando atualização... %d%%", L"Descargando actualización... %d%%"},
   {L"Installing update...", L"Instalando atualização...", L"Instalando actualización..."},
   {L"Unloading the trainer to update it...", L"Descarregando o trainer para atualizar...", L"Descargando el trainer para actualizarlo..."},
@@ -109,7 +113,8 @@ int g_lang = 0;
 const wchar_t* T(Str s) { return kText[s][g_lang]; }
 
 // ---- files -----------------------------------------------------------------------------------
-std::wstring g_dataDir, g_appDir, g_self, g_dll, g_only, g_snapshot;  // --snapshot <file.bmp>: draw once, save, exit
+std::wstring g_dataDir, g_appDir, g_self, g_dll, g_only;
+std::wstring g_snapshot, g_newsFile;   // developer aid: --snapshot <file.bmp> [--news <notes.md | release.json>]: draw once, save, exit
 HANDLE g_single = nullptr;   // single-instance mutex (released before an update restarts us)
 
 std::wstring DataDir() {
@@ -250,7 +255,7 @@ constexpr UINT WM_UPDATE = WM_APP + 1;     // posted by the checker when a newer
 constexpr UINT WM_UPD_STEP = WM_APP + 2;   // download progress (repaint)
 constexpr UINT WM_UPD_DONE = WM_APP + 3;   // download finished: wParam 1 = files ready, 0 = failed
 // Written by the worker threads before they post.
-std::wstring g_newVer, g_newUrl, g_zipUrl, g_zipDigest, g_updErr;
+std::wstring g_newVer, g_newUrl, g_newNotes, g_zipUrl, g_zipDigest, g_updErr;
 std::atomic<int> g_updPct{0};
 enum class Upd { None, Downloading, WaitUnload, Failed } g_upd = Upd::None;
 ULONGLONG g_updSince = 0;
@@ -320,21 +325,46 @@ bool HttpsGet(const wchar_t* host, const std::wstring& path, std::string& body, 
   return ok;
 }
 
-// Value of the first "key":"value" string pair at or after `from` (enough for tag_name, html_url, assets).
-std::wstring JsonString(const std::string& j, const char* key, size_t from = 0, size_t* at = nullptr) {
+std::wstring FromUtf8(const std::string& u) {
+  const int n = MultiByteToWideChar(CP_UTF8, 0, u.data(), (int)u.size(), nullptr, 0);
+  std::wstring w(n > 0 ? n : 0, L'\0');
+  if (n > 0) MultiByteToWideChar(CP_UTF8, 0, u.data(), (int)u.size(), w.data(), n);
+  return w;
+}
+
+// Value of the first "key":"value" string pair at or after `from`, unescaped (enough for tag_name,
+// html_url, body, assets). Empty when it is missing, not a string or longer than `limit`.
+std::wstring JsonString(const std::string& j, const char* key, size_t from = 0, size_t* at = nullptr, size_t limit = 400) {
   const std::string k = std::string("\"") + key + "\"";
   size_t p = j.find(k, from);
   if (p == std::string::npos) return L"";
   if (at) *at = p;
-  p = j.find(':', p + k.size());
-  if (p == std::string::npos) return L"";
-  p = j.find('"', p);
-  if (p == std::string::npos) return L"";
-  const size_t e = j.find('"', p + 1);
-  if (e == std::string::npos || e - p > 400) return L"";
+  p = j.find_first_not_of(" \t\r\n", p + k.size());
+  if (p == std::string::npos || j[p] != ':') return L"";
+  p = j.find_first_not_of(" \t\r\n", p + 1);
+  if (p == std::string::npos || j[p] != '"') return L"";   // null, number...
   std::wstring out;
-  for (size_t i = p + 1; i < e; ++i) out += (wchar_t)(unsigned char)j[i];
-  return out;
+  std::string raw;   // UTF-8 bytes between escapes
+  auto flush = [&] { out += FromUtf8(raw); raw.clear(); };
+  for (size_t i = p + 1; i < j.size() && i - p <= limit; ++i) {
+    if (j[i] == '"') { flush(); return out; }
+    if (j[i] != '\\') { raw += j[i]; continue; }
+    if (++i >= j.size()) break;
+    switch (j[i]) {
+      case 'n': raw += '\n'; break;
+      case 't': raw += ' '; break;
+      case 'r': case 'b': case 'f': break;
+      case 'u': {
+        if (i + 4 >= j.size()) return L"";
+        flush();
+        out += (wchar_t)strtoul(j.substr(i + 1, 4).c_str(), nullptr, 16);   // surrogate pairs arrive as two escapes
+        i += 4;
+        break;
+      }
+      default: raw += j[i];   // \" \\ \/
+    }
+  }
+  return L"";
 }
 
 // The release zip of the latest release and its "sha256:" digest, when GitHub lists one.
@@ -368,6 +398,7 @@ void CheckForUpdate(HWND w) {
     if (url.compare(0, expect.size(), expect) != 0) url = expect + L"tag/" + tag;  // only ever open our own page
     g_newVer = (tag[0] == L'v' || tag[0] == L'V') ? tag.substr(1) : tag;
     g_newUrl = url;
+    g_newNotes = JsonString(body, "body", 0, nullptr, 60000);
     FindZip(body);
     PostMessageW(w, WM_UPDATE, 0, 0);
   }).detach();
@@ -486,18 +517,19 @@ const COLORREF kGreen = RGB(52, 211, 120), kAmber = RGB(245, 170, 50), kRed = RG
 UINT g_dpi = 96;
 int S(int v) { return MulDiv(v, (int)g_dpi, 96); }
 
-HFONT g_fTitle, g_fTitleLight, g_fBody, g_fBold, g_fSmall;
+HFONT g_fTitle, g_fTitleLight, g_fBody, g_fBold, g_fSmall, g_fHead;
 HFONT MakeFont(int pt, int weight, const wchar_t* face = L"Segoe UI", DWORD quality = CLEARTYPE_QUALITY) {
   return CreateFontW(-MulDiv(pt, (int)g_dpi, 72), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, quality, 0, face);
 }
 void MakeFonts() {
-  for (HFONT f : {g_fTitle, g_fTitleLight, g_fBody, g_fBold, g_fSmall}) if (f) DeleteObject(f);
+  for (HFONT f : {g_fTitle, g_fTitleLight, g_fBody, g_fBold, g_fSmall, g_fHead}) if (f) DeleteObject(f);
   // The wordmark is drawn through an alpha mask (GradientText): grey-scale anti-aliasing, not ClearType.
   g_fTitle = MakeFont(22, FW_BLACK, L"Segoe UI", ANTIALIASED_QUALITY);
   g_fTitleLight = MakeFont(22, FW_LIGHT, L"Segoe UI", ANTIALIASED_QUALITY);
   g_fBody = MakeFont(10, FW_NORMAL);
   g_fBold = MakeFont(10, FW_SEMIBOLD);
   g_fSmall = MakeFont(9, FW_NORMAL);
+  g_fHead = MakeFont(12, FW_SEMIBOLD);
 }
 
 void Fill(HDC dc, RECT r, COLORREF c, int radius) {
@@ -635,6 +667,7 @@ std::wstring g_error;
 std::wstring g_trainerText;
 COLORREF g_trainerDot = kGrey;
 HWND g_hot = nullptr;  // button under the mouse
+HWND g_news = nullptr; // the changelog window while it is open
 
 std::wstring Fmt(const wchar_t* f, ...) {
   wchar_t b[512];
@@ -715,7 +748,7 @@ void Poll() {
     g_trainerDot = kGreen;
     // Close after loading: give the user a moment to see "Ready", then go.
     if (!g_readySince) g_readySince = now;
-    if (g_closeAfter && g_closeArmed && g_upd == Upd::None && now - g_readySince > 1500 && g_snapshot.empty()) {
+    if (g_closeAfter && g_closeArmed && g_upd == Upd::None && !g_news && now - g_readySince > 1500 && g_snapshot.empty()) {
       DestroyWindow(g_wnd);
       return;
     }
@@ -776,26 +809,6 @@ void StartUpdate() {
   g_wasLoaded = g_loaded;
   DownloadUpdate(g_wnd);
   Poll();
-}
-
-// "Update now and restart" / "What's new" / "Later".
-void AskUpdate(HWND w) {
-  const std::wstring msg = Fmt(T(S_UPD_ASK), g_newVer.c_str(), TEXT(CPV_VERSION));
-  const TASKDIALOG_BUTTON buttons[] = {{1001, T(S_UPD_NOW)}, {1002, T(S_UPD_NOTES)}, {IDCANCEL, T(S_UPD_LATER)}};
-  const bool canInstall = !g_zipUrl.empty();   // no zip in the release: only the page can help
-  TASKDIALOGCONFIG c{sizeof c};
-  c.hwndParent = w;
-  c.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW | TDF_ALLOW_DIALOG_CANCELLATION;
-  c.pszWindowTitle = T(S_UPD_TITLE);
-  c.pszMainIcon = TD_INFORMATION_ICON;
-  c.pszMainInstruction = msg.c_str();
-  c.pButtons = canInstall ? buttons : buttons + 1;
-  c.cButtons = canInstall ? 3 : 2;
-  c.nDefaultButton = canInstall ? 1001 : 1002;
-  int pressed = 0;
-  if (FAILED(TaskDialogIndirect(&c, &pressed, nullptr, nullptr))) pressed = 1002;
-  if (pressed == 1001) StartUpdate();
-  else if (pressed == 1002) OpenPath(g_newUrl);
 }
 
 // ---- layout (96-dpi units, scaled by S()) ----------------------------------------------------
@@ -933,6 +946,331 @@ LRESULT CALLBACK ButtonProc(HWND b, UINT m, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
   return DefSubclassProc(b, m, wp, lp);
 }
 
+// Draws through an off-screen bitmap: no flicker.
+template <class F> void Buffered(HWND w, HDC dc, F paint) {
+  RECT rc;
+  GetClientRect(w, &rc);
+  HDC mem = CreateCompatibleDC(dc);
+  HBITMAP bmp = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
+  HGDIOBJ old = SelectObject(mem, bmp);
+  paint(mem);
+  BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+  SelectObject(mem, old);
+  DeleteObject(bmp);
+  DeleteDC(mem);
+}
+// Dark title bar on Windows 10 20H1+ / 11 (attribute 20 = DWMWA_USE_IMMERSIVE_DARK_MODE).
+void DarkTitle(HWND w) {
+  HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+  if (!dwm) return;
+  using SetAttr = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+  if (auto set = (SetAttr)GetProcAddress(dwm, "DwmSetWindowAttribute")) { BOOL on = TRUE; set(w, 20, &on, sizeof on); }
+}
+
+// ---- changelog window --------------------------------------------------------------------------
+// Shown when a newer release exists: what is new in it (the release text from GitHub, simple Markdown)
+// and "Update now and restart" / "Open on GitHub" / "Later". Same look as the main window.
+constexpr int kNW = 580, kNH = 560;
+enum NewsId { ID_N_NOW = 201, ID_N_PAGE, ID_N_LATER };
+struct Piece { int x, y; std::wstring text; HFONT font; COLORREF color; };   // one word group; y from the top of the text
+struct News {
+  std::vector<Piece> pieces;
+  std::vector<POINT> bullets;
+  int height = 0, scroll = 0, dragFrom = -1, dragScroll = 0, result = 0;
+  HWND btn[3] = {};
+} N;
+
+RECT NewsCard(HWND w) {
+  RECT rc;
+  GetClientRect(w, &rc);
+  return {S(24), S(84), rc.right - S(24), rc.bottom - S(76)};
+}
+RECT NewsText(HWND w) {
+  RECT c = NewsCard(w);
+  return {c.left + S(18), c.top + S(12), c.right - S(24), c.bottom - S(12)};
+}
+int NewsMax(HWND w) { const RECT t = NewsText(w); return std::max(0, N.height - (int)(t.bottom - t.top)); }
+void NewsScroll(HWND w, int to) {
+  to = std::clamp(to, 0, NewsMax(w));
+  if (to == N.scroll) return;
+  N.scroll = to;
+  InvalidateRect(w, nullptr, FALSE);
+}
+bool NewsThumb(HWND w, RECT& r) {
+  const int mx = NewsMax(w);
+  if (!mx) return false;
+  const RECT c = NewsCard(w);
+  const int top = c.top + S(12), len = c.bottom - S(12) - top;
+  const int h = std::max(S(28), MulDiv(len, len, len + mx)), y = top + MulDiv(len - h, N.scroll, mx);
+  r = {c.right - S(13), y, c.right - S(7), y + h};
+  return true;
+}
+
+// Words of one paragraph: **bold** switches the font; `code`, *stars* and [text](link) lose their marks.
+struct Word { std::wstring t; bool bold, space; };
+std::vector<Word> SplitWords(const std::wstring& s) {
+  std::vector<Word> out;
+  std::wstring cur;
+  bool bold = false, space = false;
+  auto push = [&] { if (!cur.empty()) { out.push_back({cur, bold, space}); cur.clear(); space = false; } };
+  for (size_t i = 0; i < s.size(); ++i) {
+    const wchar_t c = s[i];
+    if (c == L' ') { push(); space = true; }
+    else if (c == L'*' && i + 1 < s.size() && s[i + 1] == L'*') { push(); bold = !bold; ++i; }
+    else if (c == L'`' || c == L'*') continue;
+    else if (c == L'[' && s.find(L"](", i) != std::wstring::npos && s.find(L"](", i) < s.find(L']', i) + 1) continue;
+    else if (c == L']' && i + 1 < s.size() && s[i + 1] == L'(') {
+      const size_t e = s.find(L')', i);
+      if (e != std::wstring::npos) i = e;
+    }
+    else cur += c;
+  }
+  push();
+  return out;
+}
+
+void NewsLayout(HWND w) {
+  N.pieces.clear();
+  N.bullets.clear();
+  // Join wrapped lines: a paragraph ends at an empty line, a heading or the next bullet.
+  struct Para { int kind; std::wstring text; };   // 0 text, 1 heading, 2 bullet, 3 nested bullet
+  std::vector<Para> paras;
+  bool open = false;
+  std::wstring line;
+  const std::wstring src = (g_newNotes.find_first_not_of(L" \n") == std::wstring::npos ? std::wstring(T(S_N_EMPTY)) : g_newNotes) + L"\n";
+  for (wchar_t c : src) {
+    if (c == L'\r') continue;
+    if (c != L'\n') { line += c == L'\t' ? L' ' : c; continue; }
+    const size_t in = line.find_first_not_of(L' ');
+    const std::wstring t = in == std::wstring::npos ? L"" : line.substr(in);
+    line.clear();
+    if (t.empty()) { open = false; continue; }
+    if (t[0] == L'#') {
+      const size_t h = t.find_first_not_of(L"# ");
+      if (h != std::wstring::npos) paras.push_back({1, t.substr(h)});
+      open = false;
+    } else if (t.size() > 2 && (t[0] == L'-' || t[0] == L'*' || t[0] == L'+') && t[1] == L' ') {
+      paras.push_back({in >= 2 ? 3 : 2, t.substr(2)});
+      open = true;
+    } else if (iswdigit(t[0]) && t.find(L". ") < 3) { paras.push_back({0, t}); open = true; }   // numbered step
+    else if (open) paras.back().text += L" " + t;
+    else { paras.push_back({0, t}); open = true; }
+  }
+
+  HDC dc = GetDC(w);
+  HGDIOBJ keep = SelectObject(dc, g_fBody);
+  const RECT area = NewsText(w);
+  const int width = area.right - area.left;
+  int y = 0;
+  for (size_t p = 0; p < paras.size(); ++p) {
+    const Para& para = paras[p];
+    const bool head = para.kind == 1;
+    const int left = para.kind == 2 ? S(16) : para.kind == 3 ? S(32) : 0;
+    if (p) y += head ? S(12) : S(6);
+    const HFONT base = head ? g_fHead : g_fBody;
+    SelectObject(dc, base);
+    TEXTMETRICW tm;
+    GetTextMetricsW(dc, &tm);
+    const int lh = tm.tmHeight + S(2);
+    if (left) N.bullets.push_back({left - S(10), y + lh / 2});
+    int x = left;
+    for (const Word& wd : SplitWords(para.text)) {
+      const HFONT f = head ? g_fHead : wd.bold ? g_fBold : g_fBody;
+      const COLORREF col = head ? RGB(255, 110, 160) : wd.bold ? kInk : RGB(196, 199, 212);
+      SelectObject(dc, f);
+      SIZE sp{}, sz{};
+      GetTextExtentPoint32W(dc, L" ", 1, &sp);
+      GetTextExtentPoint32W(dc, wd.t.c_str(), (int)wd.t.size(), &sz);
+      if (wd.space && x > left) x += sp.cx;
+      if (x > left && x + sz.cx > width) { x = left; y += lh; }
+      N.pieces.push_back({x, y, wd.t, f, col});
+      x += sz.cx;
+    }
+    y += lh;
+  }
+  SelectObject(dc, keep);
+  ReleaseDC(w, dc);
+  N.height = y;
+  N.scroll = std::clamp(N.scroll, 0, NewsMax(w));
+}
+
+void NewsPlace(HWND w) {
+  RECT rc;
+  GetClientRect(w, &rc);
+  const int y = rc.bottom - S(60), h = S(40);
+  const bool can = !g_zipUrl.empty();   // no zip in the release: only the page can help
+  const int later = S(110), page = S(150);
+  SetWindowPos(N.btn[2], nullptr, rc.right - S(24) - later, y, later, h, SWP_NOZORDER);
+  SetWindowPos(N.btn[1], nullptr, rc.right - S(36) - later - page, y, page, h, SWP_NOZORDER);
+  SetWindowPos(N.btn[0], nullptr, S(24), y, rc.right - S(72) - later - page, h, SWP_NOZORDER);
+  ShowWindow(N.btn[0], can ? SW_SHOW : SW_HIDE);
+}
+
+void PaintNews(HWND w, HDC dc) {
+  RECT rc;
+  GetClientRect(w, &rc);
+  HBRUSH bg = CreateSolidBrush(kBg);
+  FillRect(dc, &rc, bg);
+  DeleteObject(bg);
+  Gradient(dc, {0, 0, rc.right, S(3)}, 0);
+  Glow(dc, S(49), S(43), S(50), 0.8f);
+  if (g_iconBig) DrawIconEx(dc, S(27), S(21), g_iconBig, S(44), S(44), 0, nullptr, DI_NORMAL);
+  GradientText(dc, Fmt(T(S_N_TITLE), g_newVer.c_str()).c_str(), g_fTitleLight, S(86), S(12), RGB(255, 92, 150), RGB(176, 120, 255));
+  Text(dc, Fmt(T(S_UPD_ASK), TEXT(CPV_VERSION)), {S(88), S(50), rc.right - S(24), S(70)}, g_fSmall, kDim, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+  const RECT card = NewsCard(w), area = NewsText(w);
+  Fill(dc, card, kCard, S(14));
+  Outline(dc, card, kCardEdge, S(14));
+  HRGN clip = CreateRectRgn(card.left + S(2), area.top, card.right - S(2), area.bottom);
+  SelectClipRgn(dc, clip);
+  SetBkMode(dc, TRANSPARENT);
+  const int oy = area.top - N.scroll;
+  for (const POINT& b : N.bullets) Dot(dc, area.left + b.x, oy + b.y, S(2), kPink);
+  for (const Piece& p : N.pieces) {
+    if (oy + p.y > area.bottom || oy + p.y + S(30) < area.top) continue;
+    SelectObject(dc, p.font);
+    SetTextColor(dc, p.color);
+    TextOutW(dc, area.left + p.x, oy + p.y, p.text.c_str(), (int)p.text.size());
+  }
+  SelectClipRgn(dc, nullptr);
+  DeleteObject(clip);
+  RECT th;
+  if (NewsThumb(w, th)) Fill(dc, th, N.dragFrom >= 0 ? kPurple : RGB(74, 74, 96), S(6));
+}
+
+void PaintNewsButton(const DRAWITEMSTRUCT& d) {
+  RECT in = d.rcItem;
+  const bool hot = d.hwndItem == g_hot, primary = d.CtlID == ID_N_NOW;
+  HBRUSH bg = CreateSolidBrush(kBg);
+  FillRect(d.hDC, &in, bg);
+  DeleteObject(bg);
+  if (d.itemState & ODS_SELECTED) OffsetRect(&in, 0, S(1));
+  if (primary) Gradient(d.hDC, in, S(12), hot ? 1.f : 0.88f);
+  else { Fill(d.hDC, in, hot ? RGB(34, 30, 44) : kCard, S(12)); Outline(d.hDC, in, hot ? kPurple : kCardEdge, S(12)); }
+  Text(d.hDC, T(primary ? S_UPD_NOW : d.CtlID == ID_N_PAGE ? S_UPD_PAGE : S_UPD_LATER), in, g_fBold,
+       primary ? RGB(255, 255, 255) : kInk, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+  if (d.itemState & ODS_FOCUS) { RECT f = in; InflateRect(&f, -S(4), -S(4)); Outline(d.hDC, f, RGB(255, 255, 255), S(9)); }
+}
+
+bool NewsKey(HWND w, WPARAM key) {
+  const RECT t = NewsText(w);
+  const int page = t.bottom - t.top - S(30);
+  switch (key) {
+    case VK_UP: NewsScroll(w, N.scroll - S(40)); return true;
+    case VK_DOWN: NewsScroll(w, N.scroll + S(40)); return true;
+    case VK_PRIOR: NewsScroll(w, N.scroll - page); return true;
+    case VK_NEXT: NewsScroll(w, N.scroll + page); return true;
+    case VK_HOME: NewsScroll(w, 0); return true;
+    case VK_END: NewsScroll(w, N.height); return true;
+    case VK_ESCAPE: DestroyWindow(w); return true;
+    case VK_RETURN: if (HWND f = GetFocus(); f && GetParent(f) == w) SendMessageW(f, BM_CLICK, 0, 0); return true;
+  }
+  return false;
+}
+
+LRESULT CALLBACK NewsProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
+  switch (m) {
+    case WM_CREATE:
+      N = News{};
+      for (int i = 0; i < 3; ++i) {
+        N.btn[i] = CreateWindowExW(0, L"BUTTON", T(i == 0 ? S_UPD_NOW : i == 1 ? S_UPD_PAGE : S_UPD_LATER),
+                                   WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 10, 10, w,
+                                   (HMENU)(INT_PTR)(ID_N_NOW + i), GetModuleHandleW(nullptr), nullptr);
+        SetWindowSubclass(N.btn[i], ButtonProc, 1, 0);
+      }
+      NewsPlace(w);
+      NewsLayout(w);
+      return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: {
+      PAINTSTRUCT ps;
+      HDC dc = BeginPaint(w, &ps);
+      Buffered(w, dc, [w](HDC mem) { PaintNews(w, mem); });
+      EndPaint(w, &ps);
+      return 0;
+    }
+    case WM_DRAWITEM: PaintNewsButton(*(const DRAWITEMSTRUCT*)lp); return TRUE;
+    case WM_MOUSEWHEEL: NewsScroll(w, N.scroll - MulDiv(GET_WHEEL_DELTA_WPARAM(wp), S(60), WHEEL_DELTA)); return 0;
+    case WM_LBUTTONDOWN: {
+      RECT th;
+      const POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+      if (!NewsThumb(w, th) || pt.x < th.left - S(8) || pt.x > th.right + S(8)) return 0;
+      if (pt.y < th.top) NewsKey(w, VK_PRIOR);
+      else if (pt.y > th.bottom) NewsKey(w, VK_NEXT);
+      else { N.dragFrom = pt.y; N.dragScroll = N.scroll; SetCapture(w); InvalidateRect(w, nullptr, FALSE); }
+      return 0;
+    }
+    case WM_MOUSEMOVE:
+      if (N.dragFrom >= 0) {
+        RECT th;
+        const RECT c = NewsCard(w);
+        if (NewsThumb(w, th)) {
+          const int track = (c.bottom - c.top - S(24)) - (th.bottom - th.top);
+          if (track > 0) NewsScroll(w, N.dragScroll + MulDiv(GET_Y_LPARAM(lp) - N.dragFrom, NewsMax(w), track));
+        }
+      }
+      return 0;
+    case WM_LBUTTONUP: if (N.dragFrom >= 0) ReleaseCapture(); return 0;
+    case WM_CAPTURECHANGED: N.dragFrom = -1; InvalidateRect(w, nullptr, FALSE); return 0;
+    case WM_COMMAND:
+      if (LOWORD(wp) >= ID_N_NOW && LOWORD(wp) <= ID_N_LATER) { N.result = LOWORD(wp); DestroyWindow(w); }
+      return 0;
+    case WM_CLOSE: DestroyWindow(w); return 0;
+    case WM_DESTROY:
+      // Enable the launcher before this window goes, so Windows gives the focus back to it.
+      if (HWND o = GetWindow(w, GW_OWNER)) EnableWindow(o, TRUE);
+      g_hot = nullptr;
+      g_news = nullptr;
+      return 0;
+  }
+  return DefWindowProcW(w, m, wp, lp);
+}
+
+HWND OpenNews(HWND owner) {
+  static bool reg = false;
+  if (!reg) {
+    WNDCLASSEXW wc{sizeof wc};
+    wc.lpfnWndProc = NewsProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hIcon = (HICON)GetClassLongPtrW(owner, GCLP_HICON);
+    wc.hIconSm = (HICON)GetClassLongPtrW(owner, GCLP_HICONSM);
+    wc.lpszClassName = L"cpVICE_news";
+    reg = RegisterClassExW(&wc) != 0;
+  }
+  MONITORINFO mi{sizeof mi};
+  GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &mi);
+  const DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+  RECT r{0, 0, S(kNW), S(kNH)}, o;
+  AdjustWindowRectExForDpi(&r, style, FALSE, 0, g_dpi);
+  GetWindowRect(owner, &o);
+  const int cw = std::min(r.right - r.left, mi.rcWork.right - mi.rcWork.left), ch = std::min(r.bottom - r.top, mi.rcWork.bottom - mi.rcWork.top);
+  const int x = std::clamp((int)(o.left + o.right - cw) / 2, (int)mi.rcWork.left, (int)mi.rcWork.right - cw);
+  const int y = std::clamp((int)(o.top + o.bottom - ch) / 2, (int)mi.rcWork.top, (int)mi.rcWork.bottom - ch);
+  g_news = CreateWindowExW(0, L"cpVICE_news", T(S_UPD_TITLE), style, x, y, cw, ch, owner, nullptr, GetModuleHandleW(nullptr), nullptr);
+  if (g_news) DarkTitle(g_news);
+  return g_news;
+}
+
+void AskUpdate(HWND owner) {
+  if (g_news) { SetForegroundWindow(g_news); return; }
+  HWND w = OpenNews(owner);
+  if (!w) { OpenPath(g_newUrl); return; }
+  EnableWindow(owner, FALSE);
+  ShowWindow(w, SW_SHOW);
+  SetFocus(N.btn[g_zipUrl.empty() ? 1 : 0]);
+  MSG msg;
+  while (g_news) {
+    if (GetMessageW(&msg, nullptr, 0, 0) <= 0) { PostQuitMessage((int)msg.wParam); return; }
+    if (msg.message == WM_KEYDOWN && (msg.hwnd == w || IsChild(w, msg.hwnd)) && NewsKey(w, msg.wParam)) continue;
+    if (IsDialogMessageW(w, &msg)) continue;
+    TranslateMessage(&msg);
+    DispatchMessageW(&msg);
+  }
+  if (N.result == ID_N_NOW) StartUpdate();
+  else if (N.result == ID_N_PAGE) OpenPath(g_newUrl);
+}
+
 void Build(HWND w) {
   g_wnd = w;
   g_dpi = GetDpiForWindow(w);
@@ -964,16 +1302,7 @@ LRESULT CALLBACK WndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     case WM_PAINT: {
       PAINTSTRUCT ps;
       HDC dc = BeginPaint(w, &ps);
-      RECT rc;
-      GetClientRect(w, &rc);
-      HDC mem = CreateCompatibleDC(dc);  // double buffered: no flicker on the 2 Hz refresh
-      HBITMAP bmp = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
-      HGDIOBJ old = SelectObject(mem, bmp);
-      PaintWindow(mem, rc);
-      BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
-      SelectObject(mem, old);
-      DeleteObject(bmp);
-      DeleteDC(mem);
+      Buffered(w, dc, [w](HDC mem) { RECT rc; GetClientRect(w, &rc); PaintWindow(mem, rc); });   // repainted at 2 Hz
       EndPaint(w, &ps);
       return 0;
     }
@@ -1021,10 +1350,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
-  int argc = 0;
+  int argc = 0, forceLang = -1;
   if (LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
     for (int i = 1; i < argc; i++) {
       if (!wcscmp(argv[i], L"--snapshot") && i + 1 < argc) g_snapshot = argv[++i];
+      else if (!wcscmp(argv[i], L"--news") && i + 1 < argc) g_newsFile = argv[++i];
+      else if (!wcscmp(argv[i], L"--lang") && i + 1 < argc) forceLang = _wtoi(argv[++i]);
       else if (!wcscmp(argv[i], L"--updated")) { if (g_note.empty()) g_note = L"ok"; }   // texts set once the language is known
       else if (!wcscmp(argv[i], L"--stale")) g_note = L"stale";
       else if (!wcscmp(argv[i], L"--reload")) g_reload = true;
@@ -1056,6 +1387,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   g_dataDir = DataDir();
   g_start = GetTickCount64();
   LoadPrefs(g_auto, g_closeAfter);
+  if (forceLang >= 0 && forceLang <= 2) g_lang = forceLang;   // snapshots of the other languages
   if (!g_note.empty()) g_note = Fmt(T(g_note == L"stale" ? S_U_LOCKED : S_U_DONE), TEXT(CPV_VERSION));
 
   const UINT dpi = GetDpiForSystem();
@@ -1074,12 +1406,22 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   AdjustWindowRectExForDpi(&r, style, FALSE, 0, dpi);
   HWND w = CreateWindowExW(0, wc.lpszClassName, L"cpVICE", style, CW_USEDEFAULT, CW_USEDEFAULT,
                            r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, nullptr);
-  // Dark title bar on Windows 10 20H1+ / 11 (attribute 20 = DWMWA_USE_IMMERSIVE_DARK_MODE).
-  if (HMODULE dwm = LoadLibraryW(L"dwmapi.dll")) {
-    using SetAttr = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
-    if (auto set = (SetAttr)GetProcAddress(dwm, "DwmSetWindowAttribute")) { BOOL on = TRUE; set(w, 20, &on, sizeof on); }
-  }
+  DarkTitle(w);
   if (!g_snapshot.empty()) {  // developer aid: render the window into a .bmp and quit
+    if (!g_newsFile.empty()) {
+      FILE* nf = nullptr;
+      std::string t;
+      if (!_wfopen_s(&nf, g_newsFile.c_str(), L"rb") && nf) {
+        for (int c; (c = fgetc(nf)) != EOF;) t += (char)c;
+        fclose(nf);
+      }
+      const bool json = !t.empty() && t[0] == '{';
+      const std::wstring tag = json ? JsonString(t, "tag_name") : L"";
+      g_newVer = tag.empty() ? std::wstring(TEXT(CPV_VERSION)) : tag.substr(1);
+      g_newNotes = json ? JsonString(t, "body", 0, nullptr, 60000) : FromUtf8(t);
+      g_zipUrl = L"-";
+      if (HWND n = OpenNews(w)) w = n;
+    }
     ShowWindow(w, SW_SHOWNOACTIVATE);
     UpdateWindow(w);
     RECT rc;

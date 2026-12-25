@@ -11,7 +11,8 @@ rem would otherwise still be linked in.
 del /q build\obj\*.obj build\obj\mh\*.obj 2>nul
 set IM=third_party\imgui
 set MH=third_party\minhook
-set FLAGS=/nologo /c /std:c++20 /EHa /O2 /MT /W3 /utf-8 /permissive- /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_UNICODE /DIMGUI_DISABLE_DEMO_WINDOWS /Isrc /I%IM% /I%MH%\include /Fobuild\obj\
+rem /d1trimfile keeps local folder paths out of the DLL.
+set FLAGS=/nologo /c /MP "/d1trimfile:%~dp0\" /std:c++20 /EHa /O2 /MT /W3 /utf-8 /permissive- /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_UNICODE /DIMGUI_DISABLE_DEMO_WINDOWS /Isrc /I%IM% /I%MH%\include /Fobuild\obj\
 cl %FLAGS% src\dllmain.cpp src\core\*.cpp src\game\*.cpp src\render\*.cpp src\ui\*.cpp src\features\*.cpp ^
   src\features\player\*.cpp src\features\teleport\*.cpp src\features\money\*.cpp ^
   src\features\weapons\*.cpp src\features\vehicle\*.cpp src\features\debug\*.cpp ^

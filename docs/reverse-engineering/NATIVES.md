@@ -22,7 +22,7 @@ handler's disassembly (`rdis.py range game <handler rva>`, handler RVAs from `na
 |---|---|---|
 | 0x3CDC5451252F7504 | SET_PLAYER_INVINCIBLE | (Handle ped, bool) |
 | 0x3BD903475A3C78C9 | SET_ENTITY_INVINCIBLE | (Handle, bool) |
-| 0x9076F4470511F663 | SET_ENTITY_PROOFS | (Handle, u8 mask, bool). Mask bits: bullet 0x1, fire 0x2, explosion 0x4, melee 0x10 |
+| 0x9076F4470511F663 | SET_ENTITY_PROOFS | (Handle, u8 mask, bool). Mask bits: bullet 0x1, fire 0x2, explosion 0x4, collision 0x8, melee 0x10 (0x20, 0x40, 0x80 set flags 8, 9, 11: unknown). Replaces all of them |
 | 0xA95AB1D54ED7C88F | SET_PED_CAN_RAGDOLL | (Handle, bool) |
 | 0x76405DE098A97F2F | SET_PED_STAMINA_FULL_FRACTION | (Handle, float) |
 | 0x54B629567F80CD9A | SET_PED_TO_RAGDOLL | (Handle, params*) → bool. params: u32 type (0x4349E22B = relax), u32 min ms, u32 max ms, then zeros (0x80 bytes) |

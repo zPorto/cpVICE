@@ -3,6 +3,7 @@
 // sites (docs/features/vehicle.md). Menu callbacks run on the render
 // thread, so everything that touches the game goes through script::Run / script::Every.
 #include "../features.hpp"
+#include "../../game/ent.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -14,6 +15,7 @@ constexpr uint64_t SET_VEHICLE_FIXED = 0x562E51A9867EED7D;          // (Handle)
 constexpr uint64_t SET_VEHICLE_ENGINE_HEALTH = 0x27AF2B2CB362AC7B;  // (Handle, float 0..1)
 constexpr uint64_t SET_VEHICLE_BODY_HEALTH = 0x0D73985FAA33551B;    // (Handle, float 0..1)
 constexpr uint64_t SET_VEHICLE_DIRT_LEVEL = 0xAB0EAE71BC5183FC;     // (Handle, float 0..1)
+constexpr uint64_t WASH_VEHICLE = 0x64F3F1110638A77E;              // (Handle) empties every dirt layer (dust, dirt, mud)
 constexpr uint64_t SET_ENTITY_ROTATION = 0x0121BBE16337CEB2;        // (Handle, Vec3 deg, int order, bool)
 constexpr uint64_t SET_ENTITY_ANGULAR_VELOCITY = 0x6C024422F1CAC1EA; // (Handle, Vec3)
 constexpr uint64_t SET_BOAT_SINKS_WHEN_WRECKED = 0x5FEE15E29D592CE8; // (Handle, bool) boats only
@@ -47,13 +49,13 @@ CPV_STRINGS(kStrings) = {
     {"veh.x.parts", "Doors, lights & sirens", "Portas, luzes e sirenes", "Puertas, luces y sirenas"},
     {"veh.x.parts.d", "Open doors, roll windows, switch the engine, lights and siren.", "Abra portas, mexa nos vidros, motor, luzes e sirene.", "Abre puertas, sube o baja ventanillas, motor, luces y sirena."},
     {"veh.x.drive", "Driving aids", "Ajudas de direção", "Ayudas a la conducción"},
-    {"veh.x.drive.d", "More power, a speed limiter, horn boost, bulletproof tyres, tyre repair, infinite nitro and unlimited fuel.", "Mais potência, limitador de velocidade, turbo na buzina, pneus à prova de balas, conserto de pneus, nitro infinito e combustível infinito.", "Más potencia, limitador de velocidad, turbo con el claxon, neumáticos antibalas, arreglo de neumáticos, nitro infinito y combustible infinito."},
+    {"veh.x.drive.d", "More power, a speed limiter, bulletproof tyres, tyre repair, infinite nitro and unlimited fuel.", "Mais potência, limitador de velocidade, pneus à prova de balas, conserto de pneus, nitro infinito e combustível infinito.", "Más potencia, limitador de velocidad, neumáticos antibalas, arreglo de neumáticos, nitro infinito y combustible infinito."},
     // repair & care
     {"veh.x.sec.repair", "Repair", "Reparo", "Reparación"},
     {"veh.repair", "Repair vehicle", "Consertar veículo", "Reparar vehículo"},
-    {"veh.repair.d", "Fixes the engine, bodywork and burst tyres of the vehicle you're in.", "Conserta motor, lataria e pneus furados do veículo em que você está.", "Arregla el motor, la carrocería y los neumáticos reventados del vehículo en el que vas."},
+    {"veh.repair.d", "Fixes the engine, bodywork and burst tyres of the vehicle you're in. Dirt stays: use Wash vehicle for that.", "Conserta motor, lataria e pneus furados do veículo em que você está. A sujeira fica: para isso use Lavar veículo.", "Arregla el motor, la carrocería y los neumáticos reventados del vehículo en el que vas. La suciedad se queda: para eso usa Lavar vehículo."},
     {"veh.autorepair", "Auto-repair", "Reparo automático", "Reparación automática"},
-    {"veh.autorepair.d", "Repairs the vehicle you're in every 10 seconds.", "Conserta o veículo em que você está a cada 10 segundos.", "Repara el vehículo en el que vas cada 10 segundos."},
+    {"veh.autorepair.d", "Repairs the vehicle you're in every 10 seconds. Does not wash it.", "Conserta o veículo em que você está a cada 10 segundos. Não lava.", "Repara el vehículo en el que vas cada 10 segundos. No lo lava."},
     {"veh.flip", "Flip upright", "Desvirar", "Enderezar"},
     {"veh.flip.d", "Puts the vehicle back on its wheels, facing the way you last drove.", "Coloca o veículo de volta sobre as rodas, virado para onde você dirigia.", "Vuelve a poner el vehículo sobre sus ruedas, mirando hacia donde conducías."},
     {"veh.boatnosink", "Boat never sinks", "Barco não afunda", "El barco no se hunde"},
@@ -106,8 +108,6 @@ CPV_STRINGS(kStrings) = {
     {"veh.speed.d", "More power and a higher top speed for the vehicle you're in only. Left/Right sets how much.", "Mais potência e velocidade máxima só no veículo em que você está. Esquerda/Direita ajusta.", "Más potencia y velocidad máxima solo en el vehículo en el que vas. Izquierda/Derecha ajusta."},
     {"veh.speedlimit", "Speed limiter", "Limitador de velocidade", "Limitador de velocidad"},
     {"veh.speedlimit.d", "Caps your driving speed at the value set with Left/Right.", "Limita sua velocidade ao valor ajustado com Esquerda/Direita.", "Limita tu velocidad al valor fijado con Izquierda/Derecha."},
-    {"veh.hornboost", "Horn boost", "Turbo na buzina", "Turbo con el claxon"},
-    {"veh.hornboost.d", "Hold E (horn) while driving to speed up. Only while the menu is closed.", "Segure E (buzina) dirigindo para acelerar. Só com o menu fechado.", "Mantén E (claxon) al conducir para acelerar. Solo con el menú cerrado."},
     // messages
     {"veh.msg.need", "Get in a vehicle first.", "Entre em um veículo primeiro.", "Sube a un vehículo primero."},
     {"veh.msg.repaired", "Vehicle repaired.", "Veículo consertado.", "Vehículo reparado."},
@@ -122,7 +122,7 @@ bool g_autoRepair = false, g_keepClean = false, g_boat = false;
 bool g_engineOff = false, g_keepEngine = false, g_dome = false;
 bool g_siren = false, g_silent = false;
 int g_lights = 0, g_indicators = 0;
-bool g_power = false, g_limit = false, g_horn = false;
+bool g_power = false, g_limit = false;
 float g_powerMul = 2.f, g_limitKmh = 80.f;
 
 // ---- what we applied, per vehicle, so we can undo it ------------------------------------------
@@ -143,7 +143,104 @@ bool Due(uint64_t& last, uint64_t now, uint64_t period) {
   return true;
 }
 
-void Repair(Handle v) {
+// ---- dirt (Repair must not wash) ----------------------------------------------------------------
+// The game's own repair also cleans the vehicle, a moment after the call. The dirt lives in vehicle
+// component 0x16 as four layers (0..1), each with a setter that also refreshes the paint shader;
+// the wash native 0x64F3F1110638A77E empties the same four. A second value, the "dirt level" of
+// SET_VEHICLE_DIRT_LEVEL, sits in the draw data (+0x678). We remember all five before a repair and
+// put back what drops during the next seconds.
+constexpr int kCompSeat = 0x47, kCompSurface = 0x16;
+constexpr uint64_t kKeepDirtMs = 2500;
+struct Layer { uint32_t off, setter; const char* name; const char* proof; };
+const Layer kLayers[] = {
+    {0xB0, 0x967370, "veh.dirt.a", "48 83 EC 38 C5 F8 29 74 24 20 80 79 40 00 75 49 44 88 41 40 C5 FA 11 89 B0 00 00 00"},
+    {0xB4, 0x506FDA0, "veh.dirt.b", "48 83 EC 38 C5 F8 29 74 24 20 80 79 41 00 75 49 C5 F8 28 F1 44 88 41 41 C5 FA 11 89 B4 00 00 00"},
+    {0xB8, 0x506FE30, "veh.dirt.c", "56 48 83 EC 30 C5 F8 29 74 24 20 80 79 3F 00 75 51 C5 F8 28 F1 48 89 CE 44 88 41 3F C5 FA 11 89 B8 00 00 00"},
+    {0xBC, 0x506FEA0, "veh.dirt.mud", "56 48 83 EC 30 C5 F8 29 74 24 20 8A 41 42 45 08 C1 34 01 41 08 C1 41 80 F9 01 75 5B 48 89 CE 48 8B 4C 24 60"},
+};
+constexpr int kLayerCount = 4, kDirtValues = kLayerCount + 1;   // the last one is the dirt level
+struct DirtRef { uintptr_t comp = 0, draw = 0; };
+struct DirtKeep {
+  Handle veh;
+  uintptr_t comp = 0;
+  float v[kDirtValues] = {};
+  float low[kDirtValues] = {};     // lowest value seen, for the log
+  uint64_t until = 0;
+  bool log = false;
+} g_dirt;
+
+// (component, value, lock = 0, 0, 0): sets one layer and refreshes the look.
+bool CallLayer(uintptr_t fn, uintptr_t comp, float x) {
+  using F = void (*)(uintptr_t, float, uint64_t, uint64_t, uint64_t);
+  __try { reinterpret_cast<F>(fn)(comp, x, 0, 0, 0); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// Dirt data of the vehicle the player sits in.
+bool FindDirt(DirtRef& r) {
+  const uintptr_t lp = ent::LocalPlayer();
+  const uintptr_t seat = lp ? ent::Component(lp, kCompSeat) : 0;
+  const uintptr_t e = seat ? ent::RdPtr(seat + 0x898) : 0;
+  if (!e || (ent::Id(e) & 0x3E0000) != 0x40000) return false;
+  r.comp = ent::Component(e, kCompSurface);
+  if (!r.comp || (ent::Rd<uint64_t>(r.comp + 8) & ~0xFull) != e) { r = {}; return false; }
+  const uintptr_t fn = ent::Fn("veh.dirt.draw", 0x4F56F90, "48 83 C1 18 BA 15 00 00 00 E9");
+  const uintptr_t inst = ent::RdPtr(e + 0x28);
+  uint64_t d = 0;
+  if (fn && inst && ent::Invoke(fn, &d, inst) && ent::Ok(d)) r.draw = d;
+  return true;
+}
+bool ReadDirt(const DirtRef& r, float (&v)[kDirtValues]) {
+  for (int i = 0; i < kDirtValues; i++) {
+    v[i] = i < kLayerCount ? ent::Rd<float>(r.comp + kLayers[i].off, -1.f) : r.draw ? ent::Rd<float>(r.draw + 0x678, -1.f) : 0.f;
+    if (!(v[i] >= 0.f && v[i] <= 1.001f)) return false;
+  }
+  return true;
+}
+void ForgetDirt() { g_dirt = DirtKeep{}; }
+void RememberDirt(Handle v, bool log) {
+  if (g_dirt.until && g_dirt.veh == v) { g_dirt.until = NowMs() + kKeepDirtMs; return; }   // repaired twice in a row
+  ForgetDirt();
+  DirtRef r;
+  DirtKeep k;
+  if (!FindDirt(r) || !ReadDirt(r, k.v)) {
+    static bool once = false;
+    if (!once) { once = true; Log("vehicle: dirt data not readable, a repair may also clean the vehicle"); }
+    return;
+  }
+  k.veh = v;
+  k.comp = r.comp;
+  std::copy(std::begin(k.v), std::end(k.v), std::begin(k.low));
+  k.until = NowMs() + kKeepDirtMs;
+  k.log = log;
+  g_dirt = k;
+}
+// Every tick for a few seconds after a repair: whatever got cleaner goes back to what it was.
+void KeepDirt(Handle v) {
+  if (!g_dirt.until) return;
+  DirtRef r;
+  float now[kDirtValues];
+  if (v != g_dirt.veh || !FindDirt(r) || r.comp != g_dirt.comp || !ReadDirt(r, now)) { ForgetDirt(); return; }
+  for (int i = 0; i < kDirtValues; i++) {
+    if (now[i] >= g_dirt.v[i] - 0.004f) continue;
+    g_dirt.low[i] = std::min(g_dirt.low[i], now[i]);
+    if (i == kLayerCount) { native::Call(N::SET_VEHICLE_DIRT_LEVEL, v, g_dirt.v[i]); continue; }
+    const uintptr_t fn = ent::Fn(kLayers[i].name, kLayers[i].setter, kLayers[i].proof);
+    if (fn && !CallLayer(fn, r.comp, g_dirt.v[i])) { Log("vehicle: dirt setter %d faulted, dirt not kept", i); ForgetDirt(); return; }
+  }
+  if (NowMs() < g_dirt.until) return;
+  if (g_dirt.log)
+    Log("vehicle: repaired, dirt kept (before / lowest / now: %.2f/%.2f/%.2f %.2f/%.2f/%.2f %.2f/%.2f/%.2f mud %.2f/%.2f/%.2f level %.2f/%.2f/%.2f)",
+        g_dirt.v[0], g_dirt.low[0], now[0], g_dirt.v[1], g_dirt.low[1], now[1], g_dirt.v[2], g_dirt.low[2], now[2],
+        g_dirt.v[3], g_dirt.low[3], now[3], g_dirt.v[4], g_dirt.low[4], now[4]);
+  ForgetDirt();
+}
+void Wash(Handle v) {
+  ForgetDirt();
+  native::Call(N::WASH_VEHICLE, v);
+  native::Call(N::SET_VEHICLE_DIRT_LEVEL, v, 0.0f);
+}
+
+void Repair(Handle v, bool log) {
+  if (!g_keepClean) RememberDirt(v, log);
   native::Call(N::SET_VEHICLE_FIXED, v);
   native::Call(N::SET_VEHICLE_ENGINE_HEALTH, v, 1.0f);
   native::Call(N::SET_VEHICLE_BODY_HEALTH, v, 1.0f);
@@ -196,18 +293,12 @@ void Sync(bool want, bool& have, uint64_t& t, uint64_t now, uint64_t period, On 
   }
 }
 
-bool GameFocused() {
-  HWND w = GetForegroundWindow();
-  DWORD pid = 0;
-  if (w) GetWindowThreadProcessId(w, &pid);
-  return pid == GetCurrentProcessId();
-}
-
 void Tick() {
   const world::Snapshot s = world::Snap();
   const Handle v = (s.valid && s.inVehicle) ? s.veh : Handle{};
   if (v != A.veh) {
     if (A.veh.Valid()) Release();
+    ForgetDirt();
     A.veh = v;
   }
   if (!v.Valid()) return;
@@ -218,8 +309,9 @@ void Tick() {
   const float hs = std::sqrt(vel.x * vel.x + vel.y * vel.y);
   if (hs > 3.f) { g_lastYaw = std::atan2(-vel.x, vel.y) * 57.29578f; g_haveYaw = true; }
 
-  if (g_autoRepair && Due(A.tRepair, now, 10000)) Repair(v);
-  if (g_keepClean && Due(A.tClean, now, 5000)) native::Call(N::SET_VEHICLE_DIRT_LEVEL, v, 0.0f);
+  if (g_autoRepair && Due(A.tRepair, now, 10000)) Repair(v, false);
+  if (g_keepClean && Due(A.tClean, now, 5000)) Wash(v);
+  KeepDirt(v);
 
   Sync(g_boat, A.boat, A.tBoat, now, 3000,
        [&] { native::Call(N::SET_BOAT_SINKS_WHEN_WRECKED, v, false); },
@@ -253,11 +345,6 @@ void Tick() {
   }
 
   bool changed = false;
-  if (g_horn && !ui::IsOpen() && (GetAsyncKeyState('E') & 0x8000) && GameFocused()) {
-    const Vec3 dir = hs > 1.f ? Vec3{vel.x / hs, vel.y / hs, 0} : world::Forward(v);
-    vel = vel + dir * 0.6f;   // ~0.6 m/s per tick
-    changed = true;
-  }
   if (g_limit) {
     const float cap = std::clamp(g_limitKmh, 10.f, 400.f) / 3.6f;
     const float h2 = std::sqrt(vel.x * vel.x + vel.y * vel.y);
@@ -285,7 +372,7 @@ CPV_GROUP(VehicleExtra, 30) {
   auto& care = tab.Sub("veh.x.care");
   care.Separator("veh.x.sec.repair");
   care.Action("veh.repair", [] {
-    WithVehicle([](Handle v) { Repair(v); ui::NotifyKey("veh.msg.repaired"); });
+    WithVehicle([](Handle v) { Repair(v, true); ui::NotifyKey("veh.msg.repaired"); });
   }).When(ready, "ui.notready");
   care.Toggle("veh.autorepair", &g_autoRepair).When(ready, "ui.notready");
   care.Action("veh.flip", [] {
@@ -300,7 +387,7 @@ CPV_GROUP(VehicleExtra, 30) {
   care.Toggle("veh.boatnosink", &g_boat).When(ready, "ui.notready");
   care.Separator("veh.x.sec.clean");
   care.Action("veh.clean", [] {
-    WithVehicle([](Handle v) { native::Call(N::SET_VEHICLE_DIRT_LEVEL, v, 0.0f); ui::NotifyKey("veh.msg.cleaned"); });
+    WithVehicle([](Handle v) { Wash(v); ui::NotifyKey("veh.msg.cleaned"); });
   }).When(ready, "ui.notready");
   care.Toggle("veh.keepclean", &g_keepClean).When(ready, "ui.notready");
   care.Action("veh.unlock", [] {
@@ -318,7 +405,6 @@ CPV_GROUP(VehicleExtra, 30) {
   drive.Separator("veh.x.sec.power");
   drive.ToggleFloat("veh.speed", &g_power, &g_powerMul, 1.5f, 5.f, 0.5f, "x%.1f").When(ready, "ui.notready");
   drive.ToggleFloat("veh.speedlimit", &g_limit, &g_limitKmh, 20.f, 300.f, 10.f, "%.0f km/h").When(ready, "ui.notready");
-  drive.Toggle("veh.hornboost", &g_horn).When(ready, "ui.notready");
 
   script::Every("veh.extra", &Tick);
   features::OnShutdown([] { script::RunSync(&Release, 800); });

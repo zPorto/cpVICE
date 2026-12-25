@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.3.0 (2026-12-25)
+
+### New
+- **See what's new before you update**: when the launcher finds a new version, it now opens a window with
+  that version's changelog, next to *Update now and restart*.
+
+### Changed
+- **Easier to find your way**: every page, section and sub-page now has its own icon, with bigger titles.
+- **Easier to read**: option descriptions, key names and the button guide under the menu are bigger and brighter,
+  and the guide has its own panel.
+- **Infinite health** is much stronger: falls, crashes, being thrown off a bike and being run over no longer
+  hurt you. It is still not God mode: you get hit and react, story moments still happen, and one huge hit
+  such as an explosion right next to you can still kill you.
+- **No fall damage** now also covers being thrown off or jumping out of a moving vehicle.
+- **Horn boost** is now made for controllers: turn it on, then hold your horn button (press the left stick, L3)
+  while driving. It moved to Vehicle > Driving, right under Hop.
+- **Wash vehicle** and **Keep vehicle clean** now remove every kind of dirt, including mud.
+
+### Fixed
+- **Repair vehicle** and **Auto-repair** also washed the car. They now only repair it.
+- **Transfer** only added money to the destination. It now takes the same amount out of the source, and
+  undoes the transfer if the source can't be charged.
+- **Sweep mailbox cash** could pay you twice.
+
+### Removed
+- **Open ATM anywhere**, because it never worked. Set bank, Set stash and Transfer are still there.
+
 ## v1.2.0 (2026-12-24)
 
 ### New

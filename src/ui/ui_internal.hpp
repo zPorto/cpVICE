@@ -45,11 +45,16 @@ struct Row {
   std::string key;               // hotkey badge ("Ctrl+F5"), empty if none
   std::string chip;              // small status chip ("3 on") on page rows and separators
   const char* icon = nullptr;    // glyph drawn before the label
+  bool tab = false;              // main page row (home page look)
   bool accent = false;           // highlighted action row (e.g. "Add a hotkey")
 };
 
+// Glyph for a tab, sub-page, section or list id, nullptr if it has none (icons.cpp).
+const char* IconOf(std::string_view id);
+
 struct View {
   std::string title;
+  const char* icon = nullptr;   // glyph next to the title
   std::vector<Row> rows;
   int cursor = 0, scroll = 0, total = 0;
   std::string desc;          // description of the selected row

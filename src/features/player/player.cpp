@@ -23,8 +23,9 @@ constexpr uint64_t CLEAR_PED_ENV_DIRT = 0x597BAD5A9A7A26AA;           // (Handle
 constexpr uint64_t CLEAR_PED_WETNESS = 0x255BC181638DF889;            // (Handle)
 }  // namespace N
 
-// Proof mask bits as the game reads them (bullet 1, fire 2, explosion 4, melee 0x10).
-constexpr int kProofBullet = 0x1, kProofFire = 0x2, kProofExplosion = 0x4, kProofMelee = 0x10;
+// Proof mask bits as the game reads them. The native turns them into damage flags 0 bullet, 1 fire,
+// 2 collision (0x8: falls, crashes, being run over), 3 melee, 6 explosion.
+constexpr int kProofBullet = 0x1, kProofFire = 0x2, kProofExplosion = 0x4, kProofCollision = 0x8, kProofMelee = 0x10;
 
 CPV_STRINGS(kStrings) = {
     {"pl.sec.survival", "Survival", "Sobrevivência", "Supervivencia"},
@@ -33,11 +34,11 @@ CPV_STRINGS(kStrings) = {
      "Você não pode ser ferido nem morto. Usa a invencibilidade do próprio jogo. Se uma missão esperar você cair e travar, use Vida infinita.",
      "No puedes recibir daño ni morir. Usa la invencibilidad del propio juego. Si una misión espera a que caigas y se atasca, usa Salud infinita."},
     {"pl.health.inf", "Infinite health", "Vida infinita", "Salud infinita"},
-    {"pl.health.inf.d", "You still get hit, react and bleed, but your health refills at once and never runs out. Unlike God mode, story moments that must knock you down or kill you still happen, so missions don't get stuck. A single hit bigger than your whole health bar can still kill you.",
-     "Você ainda leva golpes, reage e sangra, mas a vida enche na hora e nunca acaba. Diferente do Modo deus, momentos da história que precisam te derrubar ou matar ainda acontecem, então as missões não travam. Um único golpe maior que toda a sua barra de vida ainda pode matar.",
-     "Sigues recibiendo golpes, reaccionando y sangrando, pero la salud se rellena al instante y nunca se acaba. A diferencia del Modo dios, los momentos de la historia que deben derribarte o matarte siguen ocurriendo, así que las misiones no se atascan. Un solo golpe mayor que toda tu barra de salud aún puede matarte."},
+    {"pl.health.inf.d", "You still get hit, react and bleed, but your health refills at once and never runs out. Unlike God mode, story moments that must knock you down or kill you still happen, so missions don't get stuck. Falls, crashes, being thrown off a bike and being run over don't hurt you either. One huge hit, like an explosion right next to you, can still kill you.",
+     "Você ainda leva golpes, reage e sangra, mas a vida enche na hora e nunca acaba. Diferente do Modo deus, momentos da história que precisam te derrubar ou matar ainda acontecem, então as missões não travam. Quedas, batidas, ser jogado da moto e atropelamentos também não te machucam. Um golpe enorme, como uma explosão bem ao seu lado, ainda pode matar.",
+     "Sigues recibiendo golpes, reaccionando y sangrando, pero la salud se rellena al instante y nunca se acaba. A diferencia del Modo dios, los momentos de la historia que deben derribarte o matarte siguen ocurriendo, así que las misiones no se atascan. Las caídas, los choques, salir despedido de la moto y los atropellos tampoco te hacen daño. Un golpe enorme, como una explosión justo a tu lado, aún puede matarte."},
     {"pl.nofall", "No fall damage", "Sem dano de queda", "Sin daño por caída"},
-    {"pl.nofall.d", "While you drop fast, and for a moment after landing, you can't be hurt.", "Enquanto você cai rápido, e um pouco depois de pousar, você não se machuca.", "Mientras caes rápido, y un momento después de aterrizar, no recibes daño."},
+    {"pl.nofall.d", "While you drop fast or get thrown off a moving vehicle, and for a moment after landing, you can't be hurt.", "Enquanto você cai rápido ou é jogado de um veículo em movimento, e um pouco depois de parar, você não se machuca.", "Mientras caes rápido o sales despedido de un vehículo en marcha, y un momento después de aterrizar, no recibes daño."},
     {"pl.noragdoll", "No ragdoll", "Sem ragdoll", "Sin ragdoll"},
     {"pl.noragdoll.d", "Hits, explosions and cars no longer knock you over.", "Golpes, explosões e carros não te derrubam mais.", "Golpes, explosiones y coches ya no te derriban."},
     {"pl.stamina", "Unlimited stamina", "Fôlego infinito", "Resistencia infinita"},
@@ -98,7 +99,10 @@ struct Applied {
   int proofs = 0;
   uint64_t tGod = 0, tRagdoll = 0, tProofs = 0, tBreath = 0, tNever = 0;
   uint64_t landed = 0, lastUnstuck = 0;
-  bool healthLogged = false, deathLogged = false;
+  float vehSpeed = 0;          // speed of the vehicle on the last tick inside it
+  bool wasInVeh = false;
+  uint64_t thrown = 0;         // left a moving vehicle at this time and has not come to rest yet
+  bool healthLogged = false, deathLogged = false, fallLogged = false;
 } A;
 
 bool Due(uint64_t& last, uint64_t now, uint64_t period) {
@@ -109,12 +113,53 @@ bool Due(uint64_t& last, uint64_t now, uint64_t period) {
 
 int ProofMask() {
   return (g_proofBullet ? kProofBullet : 0) | (g_proofFire ? kProofFire : 0) |
-         (g_proofExplosion ? kProofExplosion : 0) | (g_proofMelee ? kProofMelee : 0);
+         (g_proofExplosion ? kProofExplosion : 0) | (g_proofMelee ? kProofMelee : 0) |
+         (g_infHealth ? kProofCollision : 0);   // Infinite health: falls and crashes can exceed the whole bar in one hit
 }
 
 void SetInvincible(Handle ped, bool on) {
   native::Call(N::SET_PLAYER_INVINCIBLE, ped, on);
   native::Call(N::SET_ENTITY_INVINCIBLE, ped, on);
+}
+
+// Gives a character back everything we hold on it (character switch, unload).
+void ReleasePed() {
+  if (!A.ped.Valid() || !world::Exists(A.ped)) return;
+  if (A.god || A.fall) SetInvincible(A.ped, false);
+  if (A.ragdoll) native::Call(N::SET_PED_CAN_RAGDOLL, A.ped, true);
+  if (A.proofs) native::Call(N::SET_ENTITY_PROOFS, A.ped, 0, false);
+}
+
+// No fall damage / Infinite health: invincible while dropping fast or tumbling after leaving a moving
+// vehicle, until ~1 s after coming to rest. Nothing else is covered, so this is not God mode.
+void FallGuard(Handle ped, const world::Snapshot& s, uint64_t now) {
+  const bool want = g_noFall || g_infHealth;
+  const float speed = std::sqrt(s.vel.x * s.vel.x + s.vel.y * s.vel.y + s.vel.z * s.vel.z);
+  if (s.inVehicle) {
+    A.vehSpeed = speed;
+    A.thrown = 0;
+  } else if (A.wasInVeh && A.vehSpeed > 6.f) {
+    A.thrown = now;
+  }
+  A.wasInVeh = s.inVehicle;
+  if (A.thrown && now - A.thrown > 8000) A.thrown = 0;
+
+  const bool falling = !s.inVehicle && (s.vel.z < -7.f || (A.thrown && speed > 1.5f));
+  if (want && falling) {
+    if (!A.fall) {
+      native::Call(N::SET_ENTITY_INVINCIBLE, ped, true);
+      A.fall = true;
+      if (!A.fallLogged) { A.fallLogged = true; Log("player: fall guard on (%s, %.1f m/s; logged once)", A.thrown ? "left a moving vehicle" : "falling", speed); }
+    }
+    A.landed = 0;
+  } else if (A.fall) {
+    if (std::fabs(s.vel.z) > 1.f && !s.inVehicle) A.landed = 0;
+    else if (!A.landed) { A.landed = now; A.thrown = 0; }   // at rest: running off is not a tumble
+    if (!want || (A.landed && now - A.landed > 1200)) {
+      if (!g_god) native::Call(N::SET_ENTITY_INVINCIBLE, ped, false);
+      A.fall = false;
+    }
+  }
 }
 
 void Tick() {
@@ -124,6 +169,7 @@ void Tick() {
   const Handle ped = s.ped;
   const uint64_t now = NowMs();
   if (ped != A.ped) {  // first tick or character switch: re-apply everything to the new ped
+    ReleasePed();
     A = Applied{};
     A.ped = ped;
   }
@@ -132,21 +178,10 @@ void Tick() {
     if (!A.god || Due(A.tGod, now, 1000)) { SetInvincible(ped, true); A.god = true; }
   } else if (A.god) {
     SetInvincible(ped, false);
-    A.god = false;
+    A.god = A.fall = false;   // the fall guard turns itself on again if it is still needed
   }
 
-  // No fall damage: invincible while dropping fast and ~1 s after landing.
-  if (g_noFall && !s.inVehicle && s.vel.z < -9.f) {
-    if (!A.fall) { native::Call(N::SET_ENTITY_INVINCIBLE, ped, true); A.fall = true; }
-    A.landed = 0;
-  } else if (A.fall) {
-    if (std::fabs(s.vel.z) > 1.f) A.landed = 0;
-    else if (!A.landed) A.landed = now;
-    if (!g_noFall || (A.landed && now - A.landed > 1200)) {
-      if (!g_god) native::Call(N::SET_ENTITY_INVINCIBLE, ped, false);
-      A.fall = false;
-    }
-  }
+  FallGuard(ped, s, now);
 
   if (g_noRagdoll) {
     if (!A.ragdoll || Due(A.tRagdoll, now, 1000)) { native::Call(N::SET_PED_CAN_RAGDOLL, ped, false); A.ragdoll = true; }
@@ -180,12 +215,7 @@ void Tick() {
 
 // Undo everything we hold (unload).
 void RestoreAll() {
-  const world::Snapshot s = world::Snap();
-  if (s.valid && s.ped == A.ped) {
-    if (A.god || A.fall) SetInvincible(A.ped, false);
-    if (A.ragdoll) native::Call(N::SET_PED_CAN_RAGDOLL, A.ped, true);
-    if (A.proofs) native::Call(N::SET_ENTITY_PROOFS, A.ped, 0, false);
-  }
+  ReleasePed();
   world::SetGodHint(false);
   qte::HoldBars(false);
   focus::Release();
