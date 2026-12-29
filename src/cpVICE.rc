@@ -1,0 +1,34 @@
+// cpVICE.dll version info (numbers from src/core/version.hpp). Unsigned binaries without any
+// metadata score worse with antivirus heuristics, so the DLL carries the same details as the launcher.
+#include <winver.h>
+#include "core/version.hpp"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION CPV_VER_MAJOR,CPV_VER_MINOR,CPV_VER_PATCH,0
+ PRODUCTVERSION CPV_VER_MAJOR,CPV_VER_MINOR,CPV_VER_PATCH,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "zPorto"
+      VALUE "FileDescription", "cpVICE singleplayer trainer menu"
+      VALUE "ProductName", "cpVICE"
+      VALUE "FileVersion", CPV_VERSION
+      VALUE "ProductVersion", CPV_VERSION
+      VALUE "InternalName", "cpVICE"
+      VALUE "OriginalFilename", "cpVICE.dll"
+      VALUE "LegalCopyright", "Open source: github.com/" CPV_REPO
+      VALUE "Comments", "Singleplayer game trainer. Loaded into the game by cpVICE.exe."
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

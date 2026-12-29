@@ -22,8 +22,9 @@ cl /nologo /c /O2 /MT /W1 /I%MH%\include /I%MH%\src /Fobuild\obj\mh\ %MH%\src\bu
 rem Menu thumbnails (assets\images) are embedded in the DLL as resources: no images folder is needed.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pack_images.ps1 || exit /b 1
 rc /nologo /c65001 /fo build\images.res build\images.rc || exit /b 1
-link /nologo /DLL /NOIMPLIB /NOEXP /OUT:build\cpVICE.dll build\obj\*.obj build\obj\mh\*.obj build\images.res d3d12.lib dxgi.lib d3dcompiler.lib user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib dwmapi.lib || exit /b 1
+rc /nologo /fo build\dllver.res src\cpVICE.rc || exit /b 1
+link /nologo /DLL /NOIMPLIB /NOEXP /OUT:build\cpVICE.dll build\obj\*.obj build\obj\mh\*.obj build\images.res build\dllver.res d3d12.lib dxgi.lib d3dcompiler.lib user32.lib gdi32.lib shell32.lib ole32.lib windowscodecs.lib dwmapi.lib || exit /b 1
 rc /nologo /fo build\cpVICE.res injector\cpVICE.rc || exit /b 1
-cl /nologo /std:c++20 /O2 /MT /W3 /utf-8 /DUNICODE /D_UNICODE injector\main.cpp /Fobuild\injector.obj /Fe:build\cpVICE.exe /link build\cpVICE.res /SUBSYSTEM:WINDOWS /MANIFEST:EMBED user32.lib gdi32.lib || exit /b 1
+cl /nologo /std:c++20 /O2 /MT /W3 /utf-8 /guard:cf /DUNICODE /D_UNICODE injector\main.cpp /Fobuild\injector.obj /Fe:build\cpVICE.exe /link build\cpVICE.res /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /GUARD:CF /CETCOMPAT user32.lib gdi32.lib || exit /b 1
 echo.
 echo Built build\cpVICE.dll and build\cpVICE.exe

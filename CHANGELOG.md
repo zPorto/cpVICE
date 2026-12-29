@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.3.1 (2026-12-29)
+
+### Changed
+- **New guide in the download**: the zip's README.txt is now a short player guide in English, Portuguese and Spanish
+  (install, controls, important notes, what to do if your antivirus flags the trainer).
+- **Updater**: the launcher now unpacks updates itself instead of using a Windows tool in the background, and both
+  files carry full version details. This should mean fewer false antivirus alarms.
+
 ## v1.3.0 (2026-12-25)
 
 ### New

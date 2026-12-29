@@ -55,7 +55,10 @@ Repo: github.com/zPorto/cpVICE (public). Version: `src/core/version.hpp` (single
   users (settings or saves not kept, new game build required). MINOR: any new or clearly extended feature. PATCH: only fixes.
   Set it in `version.hpp`, date the CHANGELOG section, redo the README pictures if the menu changed.
 - Release (only when asked): commit `cpVICE vX.Y.Z`, tag `vX.Y.Z`, GitHub release with the CHANGELOG section as body and
-  `cpVICE-vX.Y.Z-win64.zip` (`cpVICE.dll` + `cpVICE.exe` at the zip root, which the launcher's updater needs, plus README.md as `README.txt`).
+  `cpVICE-vX.Y.Z-win64.zip`, made by `scripts/package.ps1` after `build.cmd` (`cpVICE.dll` + `cpVICE.exe` at the zip root, which
+  the launcher's updater needs, plus the player guide `docs/release/README.txt`, never the GitHub README; it also scans for local
+  paths and signs when `CPV_SIGN_THUMB`/`CPV_SIGN_ARGS` is set). Keep the player guide in step when controls or the launcher change.
+  After upload, submit the zip as a false positive at microsoft.com/wdsi/filesubmission (Software developer).
   `gh` is not installed: use the REST API; create as draft, upload the zip, then publish.
 
 ## Current state

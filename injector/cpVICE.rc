@@ -7,18 +7,25 @@
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION CPV_VER_MAJOR,CPV_VER_MINOR,CPV_VER_PATCH,0
  PRODUCTVERSION CPV_VER_MAJOR,CPV_VER_MINOR,CPV_VER_PATCH,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
+ FILESUBTYPE VFT2_UNKNOWN
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "FileDescription", "cpVICE launcher"
+      VALUE "CompanyName", "zPorto"
+      VALUE "FileDescription", "cpVICE trainer launcher"
       VALUE "ProductName", "cpVICE"
       VALUE "FileVersion", CPV_VERSION
       VALUE "ProductVersion", CPV_VERSION
+      VALUE "InternalName", "cpVICE"
       VALUE "OriginalFilename", "cpVICE.exe"
+      VALUE "LegalCopyright", "Open source: github.com/" CPV_REPO
+      VALUE "Comments", "Launcher for the cpVICE singleplayer game trainer."
     END
   END
   BLOCK "VarFileInfo"

@@ -17,7 +17,7 @@
 // (api.github.com/repos/<CPV_REPO>/releases/latest, WinHTTP, 6 s timeouts, no login). When its tag is
 // newer than CPV_VERSION, a window shows that release's changelog (the release text on GitHub) with
 // "Update now and restart", and an "Update" pill stays in the header to open it again. Updating downloads the release zip (only from github.com/<CPV_REPO>/releases/download/,
-// SHA-256 checked against the digest GitHub lists), unpacks it with Windows' own tar.exe into
+// SHA-256 checked against the digest GitHub lists), unpacks it in memory (unzip.hpp: exact root names, CRC-checked) into
 // %TEMP%\cpVICE-update, unloads the trainer if it is loaded, renames the current files to *.old
 // (allowed even while in use), moves the new ones in, restarts the launcher and loads the trainer
 // again. Any failure rolls back and opens the release page instead. *.old files are removed on the
@@ -44,6 +44,7 @@
 #include <thread>
 #include <atomic>
 #include <bcrypt.h>
+#include "unzip.hpp"
 
 #include "../src/core/version.hpp"
 
@@ -459,23 +460,18 @@ void DownloadUpdate(HWND w) {
     const std::wstring dir = UpdDir();
     CreateDirectoryW(dir.c_str(), nullptr);
     for (const wchar_t* n : {L"update.zip", L"cpVICE.dll", L"cpVICE.exe", L"README.txt"}) DeleteFileW((dir + n).c_str());
-    if (!WriteAll(dir + L"update.zip", zip)) return fail(L"temp folder");
-    // Windows 10 1803+ ships bsdtar, which reads zip files and refuses absolute or ".." paths.
-    wchar_t sys[MAX_PATH];
-    GetSystemDirectoryW(sys, MAX_PATH);
-    const std::wstring tar = std::wstring(sys) + L"\\tar.exe";
-    std::wstring cmd = L"\"" + tar + L"\" -xf \"" + dir + L"update.zip\" -C \"" + dir.substr(0, dir.size() - 1) + L"\"";
-    STARTUPINFOW si{sizeof si};
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(tar.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
-      return fail(L"unpack");
-    DWORD code = 1;
-    if (WaitForSingleObject(pi.hProcess, 60000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
-    else TerminateProcess(pi.hProcess, 1);
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    DeleteFileW((dir + L"update.zip").c_str());
-    if (code || !LooksLikePe(dir + L"cpVICE.dll") || !LooksLikePe(dir + L"cpVICE.exe")) return fail(L"unpack");
+    // Unpacked in memory (unzip.hpp): only these exact root-level names are read, each CRC-checked.
+    for (const char* n : {"cpVICE.dll", "cpVICE.exe", "README.txt"}) {
+      std::string file;
+      if (!unzip::Extract(zip, n, file)) {
+        if (strcmp(n, "README.txt")) return fail(L"unpack");
+        continue;   // the readme is optional
+      }
+      wchar_t wn[32];
+      swprintf_s(wn, L"%hs", n);
+      if (!WriteAll(dir + wn, file)) return fail(L"temp folder");
+    }
+    if (!LooksLikePe(dir + L"cpVICE.dll") || !LooksLikePe(dir + L"cpVICE.exe")) return fail(L"unpack");
     PostMessageW(w, WM_UPD_DONE, 1, 0);
   }).detach();
 }

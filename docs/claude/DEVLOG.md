@@ -6,6 +6,21 @@ re-researched.
 
 ---
 
+## 2026-12-29 - v1.3.1 released: player README in the zip, antivirus false alarms
+User: Defender flagged the v1.3.0 zip (dll + exe) as "Trojan"; the zip carried the GitHub README.
+- `docs/release/README.txt`: player guide EN / PT-BR / ES (install, use, controls, notes, antivirus steps, problems, uninstall).
+- `scripts/package.ps1`: makes `build\cpVICE-vX.Y.Z-win64.zip` (dll, exe, guide as UTF-8 BOM + CRLF), fails on local
+  paths in the binaries, optional signtool signing, prints SHA-256s.
+- Updater no longer runs `tar.exe` hidden (`CREATE_NO_WINDOW` child + download + self-replace reads as a dropper).
+  `injector/unzip.hpp`: in-memory zip reader (stored + deflate, CRC-32), only the exact root names dll / exe / README.txt.
+- Version info: new `src/cpVICE.rc` for the DLL (had none), fuller fields in `injector/cpVICE.rc`. Launcher built with
+  `/guard:cf /CETCOMPAT`.
+Verified: full build; unzip.hpp against zips from Python (deflate 1/9, stored), .NET ZipArchive, Compress-Archive and
+Windows tar, plus a corrupted copy (rejected); package.ps1 output; local Defender scan of build\ clean (the user had
+allowed the earlier detection on this PC, so that says little). Not tested: a real in-launcher update with the new code.
+Learned: the main triggers are injection (VirtualAllocEx/WriteProcessMemory/CreateRemoteThread) and the unsigned,
+unknown hash; only signing and Microsoft false-positive submissions fix those.
+
 ## 2026-12-25 - v1.3.0 released
 ATM third try failed in game (app closed by itself after 3.2 s, no crash in the log). Feature removed: `atm.cpp`, menu row,
 strings, README, pictures. Findings and next steps stay in `docs/features/money.md`, "ATM screen".
